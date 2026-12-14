@@ -192,7 +192,7 @@ class AuditoriaPage(Pagina):
             for cat in ("iva", "base", "base2"):
                 res[f"{cat}{sufijo}"] = self.seriales[clave].seleccionados(cat)
         res["ret"] = self.seriales["aud_comp"].seleccionados("autorretenedor")
-        res["reteiva"] = self.seriales["aud_comp"].seleccionados("reteiva") if PERFIL_TRIBUTARIO_ACTIVO else []
+        res["reteiva"] = self.seriales["aud_comp"].seleccionados("reteiva")
         return res
 
     def on_archivo_cargado(self, hojas):

@@ -47,12 +47,12 @@ class TestAlertasRetencion(PruebaBase):
     def test_tarifa_de_la_tabla(self):
         self.assertEqual(evaluar([(PJ, 5_000_000, 125_000)]), [[]])
         [a] = evaluar([(PJ, 5_000_000, 50_000)])
-        self.assertEqual(tipos(a), ["Tarifa aplicada distinta a la tabla de retenciones"])
+        self.assertEqual(tipos(a), ["Tarifa aplicada distinta a la de la cuenta de retención"])
 
     def test_servicios_por_la_cuenta_de_retencion(self):
         self.assertEqual(evaluar([(PJ, 300_000, 12_000)], cuenta_ret=RETE_FUERA), [[]])
         [a] = evaluar([(PJ, 300_000, 50_000)], cuenta_ret=RETE_FUERA)
-        self.assertEqual(tipos(a), ["Tarifa aplicada distinta a la tabla de retenciones"])
+        self.assertEqual(tipos(a), ["Tarifa aplicada distinta a la de la cuenta de retención"])
         [a] = evaluar([(PJ, 100_000, 4_000)], cuenta_ret=RETE_FUERA)
         self.assertEqual(tipos(a), ["Retención con base bajo el mínimo"])
         self.assertIn("Servicios generales", a[0])
@@ -98,7 +98,15 @@ class TestAlertasRetencion(PruebaBase):
 
     def test_sin_alertas_informativas(self):
         self.assertEqual(evaluar([("800237815", 5_000_000, 0)]), [[]])
-        self.assertEqual(evaluar([("900927871", 5_000_000, 62_500)]), [[]])
+        self.assertEqual(evaluar([("900927871", 5_000_000, 62_500)], cuenta_ret="236540006 - Compras (1.25%)"), [[]])
+        [a] = evaluar([("900927871", 5_000_000, 62_500)])
+        self.assertEqual(tipos(a), ["Tarifa aplicada distinta a la de la cuenta de retención"])
+
+    def test_tarifa_desde_el_nombre_de_la_cuenta(self):
+        self.assertEqual(evaluar([(PJ, 5_000_000, 175_000)], cuenta_ret="236540007 - Compras (3.5%)"), [[]])
+        [a] = evaluar([(PJ, 5_000_000, 125_000)], cuenta_ret="236540007 - Compras (3.5%)")
+        self.assertIn("2,50 % vs 3,50 %", a[0])
+        self.assertEqual(evaluar([(PJ, 5_000_000, 50_000)], cuenta_ret="236540 - Compras"), [[]])
 
     def test_nit_en_distintos_formatos(self):
         for nit in (860001942.0, "860001942-1", " 860001942 "):
@@ -114,3 +122,13 @@ class TestAlertasRetencion(PruebaBase):
                     nombre = tipo_alerta(texto)
                     self.assertIn(nombre, nombres_guia)
                     self.assertTrue(explicacion_alerta(nombre)[2])
+    def test_reteiva_valor_tarifa_y_detalle(self):
+        iva_col, rete_iva = "240810 - IVA descontable", "236705 - ReteIVA (15%)"
+        df = pd.DataFrame([{"Nit/C.C.": PJ, "Tipo": "FC1", "Fecha": "2026-09-10", GASTO: 1_000_000, iva_col: 190_000,
+                            rete_iva: r} for r in (28_500, 10_000, 0)])
+        res = alertas_retencion(df, [GASTO], [iva_col], [], [rete_iva], LISTADO, {})
+        self.assertEqual(res["RETEIVA"].tolist(), [28_500, 10_000, 0])
+        self.assertEqual(res["% RETEIVA"].tolist(), ["15,00 %", "15,00 %", ""])
+        self.assertEqual(res["DETALLE RETEIVA"].tolist(), ["ReteIVA (15%)", "ReteIVA (15%)", ""])
+        self.assertEqual([tipos([t for t in a.split(" / ") if t]) for a in res["ALERTA"]],
+                         [[], ["ReteIVA distinta al 15 % del IVA"], []])

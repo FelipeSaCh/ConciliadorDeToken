@@ -7,7 +7,7 @@ import pandas as pd
 
 from core.config import (
     CONCEPTOS_ESTRICTOS, ETIQUETAS_TRATAMIENTO, PATRON_IMPUESTO_EN_COSTO, TARIFA_MAXIMA_IVA, TARIFA_RETEIVA,
-    TIPOS_CONTRIBUYENTE, TOLERANCIA_RELATIVA, TOLERANCIA_TARIFA_RETENCION, TRATAMIENTOS_LISTADO, UMBRAL_TOLERANCIA,
+    PERFIL_TRIBUTARIO_ACTIVO, TIPOS_CONTRIBUYENTE, TOLERANCIA_RELATIVA, TOLERANCIA_TARIFA_RETENCION, TRATAMIENTOS_LISTADO, UMBRAL_TOLERANCIA,
 )
 from data import parametros_repo, tabla_retenciones_repo
 from shared.cuentas import codigo_cuenta, nombre_cuenta
@@ -19,6 +19,7 @@ NO_RESPONSABLE_IVA = "No responsable de IVA"
 PERIODOS_IVA = {"Bimestral": (2, 3), "Cuatrimestral": (4, 1)}  # (meses por periodo, periodos siguientes permitidos)
 PATRON_NOTA_CREDITO = r'cr[eé]dito'
 COL_TARIFA_RET, COL_DETALLE_RET = '% RETENCION', 'DETALLE RETENCION'
+COL_TARIFA_RETEIVA, COL_DETALLE_RETEIVA = '% RETEIVA', 'DETALLE RETEIVA'
 # Concepto de la tabla de retenciones (gana la primera coincidencia) y fila general de cada concepto
 FAMILIAS_TABLA = (
     ('agropecuario', r'agr[ií]col.*sin procesamiento'), ('combustibles', r'combustible'),
@@ -193,7 +194,7 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     retencion, reteiva, iva = (_suma_abs(df_aud, s) for s in (seriales_ret, seriales_reteiva, seriales_iva))
     alertas = pd.Series('', index=idx)
     resultado = pd.DataFrame({'RETEFUENTE': retencion, COL_TARIFA_RET: '', COL_DETALLE_RET: '', 'RETEIVA': reteiva,
-                              'ALERTA': alertas})
+                              COL_TARIFA_RETEIVA: '', COL_DETALLE_RETEIVA: '', 'ALERTA': alertas})
     cols_ret = [c for c in seriales_ret if c in df_aud.columns]
     if cols_ret and not df_aud.empty:
         valores_ret = df_aud[cols_ret].apply(pd.to_numeric, errors='coerce').fillna(0).abs()
@@ -201,9 +202,19 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
         detalle = [detalle_retencion(valores_ret.loc[i], base_total.loc[i]) for i in idx]
         resultado[COL_TARIFA_RET] = [t for t, _ in detalle]
         resultado[COL_DETALLE_RET] = [d for _, d in detalle]
+    cols_reteiva = [c for c in seriales_reteiva if c in df_aud.columns]
+    if cols_reteiva and not df_aud.empty:
+        valores_reteiva = df_aud[cols_reteiva].apply(pd.to_numeric, errors='coerce').fillna(0).abs()
+        detalle = [detalle_retencion(valores_reteiva.loc[i], iva.loc[i]) for i in idx]
+        resultado[COL_TARIFA_RETEIVA] = [t for t, _ in detalle]
+        resultado[COL_DETALLE_RETEIVA] = [d for _, d in detalle]
 
     if (perfil or {}).get('periodicidad') == NO_RESPONSABLE_IVA:
         agregar_alerta(alertas, iva > UMBRAL_TOLERANCIA, 'IVA descontable en empresa no responsable de IVA')
+
+    if seriales_reteiva and not PERFIL_TRIBUTARIO_ACTIVO:
+        difiere = (reteiva - iva * TARIFA_RETEIVA).abs() > np.maximum(UMBRAL_TOLERANCIA, iva * 0.01)
+        agregar_alerta(alertas, (reteiva > UMBRAL_TOLERANCIA) & difiere, 'ReteIVA distinta al 15% del IVA')
 
     cols_base = [c for c in seriales_base if c in df_aud.columns]
     if not cols_base or df_aud.empty:
@@ -261,10 +272,6 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     anio = fecha.dt.year.fillna(date.today().year).astype(int)
     base_min = pd.Series([base_minima(r['uvt'], parametros_repo.uvt_vigente(parametros, a)) if r else np.nan
                           for r, a in zip(regla, anio)], index=idx, dtype=float)
-    tarifa = pd.Series([r['tarifa'] if r else np.nan for r in regla], index=idx, dtype=float)
-    # Cédula: no se sabe si declara renta; también vale la tarifa de declarante (fila PJ/declarantes)
-    tarifa_declarante = pd.Series([(_regla(reglas, 'PJ', c, k, n) or {}).get('tarifa', np.nan) if p == 'PN' else np.nan
-                                   for p, c, k, n in zip(persona, cuenta_ref, clave, nombre_ret)], index=idx, dtype=float)
     etiqueta = regla.map(lambda r: _corto(r['concepto'], 45) if r else '')
     cifras = base_ret.map(_pesos) + pd.Series(np.where(base_ret >= base_min, ' ≥ ', ' < '), index=idx) \
         + base_min.map(lambda v: _pesos(v) if pd.notna(v) else '')
@@ -278,7 +285,6 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
             exime = tratamiento == 'no_sujeto'
             no_sujeto = (en_listado & exime) | simple
             observado = en_listado & (tratamiento == 'observacion') & (comentario != '')
-            reducida = en_listado & (tratamiento == 'tarifa_reducida')
             sujeto = revisado & con_base & ~no_sujeto
             agregar_alerta(alertas, sujeto & ~observado & supera & ~con_ret,
                            'Sin retención: la base supera el mínimo de ' + etiqueta + ' (' + cifras + ')')
@@ -288,14 +294,14 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
             agregar_alerta(alertas, sujeto & con_ret & (base_ret < base_min),
                            'Retención con base bajo el mínimo de ' + etiqueta + ' (' + cifras + ')')
 
-            esperada = tarifa.where(~reducida, np.nan)
-
-            def _desvio(t):
-                return (retencion - base_ret * t).abs() > np.maximum(UMBRAL_TOLERANCIA, base_ret * t * TOLERANCIA_TARIFA_RETENCION)
-            desvio = _desvio(esperada) & (tarifa_declarante.isna() | _desvio(tarifa_declarante))
+            # Tarifa esperada: la de % RETENCION (nombre de la cuenta de retención usada); sin % no se valida
+            esperada = pd.Series([tarifa_de_nombre(c) if isinstance(c, str) else None for c in col_ret],
+                                 index=idx, dtype=float)
+            desvio = (retencion - base_ret * esperada).abs() > np.maximum(
+                UMBRAL_TOLERANCIA, base_ret * esperada * TOLERANCIA_TARIFA_RETENCION)
             aplicada = (retencion / base_ret.replace(0, np.nan)).map(lambda v: _porcentaje(v) if pd.notna(v) else '')
             agregar_alerta(alertas, sujeto & con_ret & unica & esperada.notna() & desvio,
-                           'Tarifa aplicada distinta a la tabla (' + aplicada + ' vs '
+                           'Tarifa aplicada distinta a la de la cuenta (' + aplicada + ' vs '
                            + esperada.map(lambda v: _porcentaje(v) if pd.notna(v) else '') + ')')
 
             cruce = revisado & con_ret & con_concepto & (concepto_gasto != 'mixto') & (concepto_ret != concepto_gasto) & (
@@ -305,7 +311,7 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
         else:
             agregar_alerta(alertas, con_ret, 'Retención practicada sin ser agente de retención')
 
-    if seriales_reteiva:
+    if seriales_reteiva and PERFIL_TRIBUTARIO_ACTIVO:
         con_reteiva = reteiva > UMBRAL_TOLERANCIA
         if agente_iva:
             exento = simple | comentario.str.contains('GRAN CONTRIBUYENTE', na=False)
@@ -399,7 +405,7 @@ _FIRMAS_ALERTA = (
     (r'^Sin retención:', 'Sin retención'),
     (r'practicada a no sujeto', 'Retención practicada a no sujeto'),
     (r'^Retención con base bajo el mínimo', 'Retención con base bajo el mínimo'),
-    (r'^Tarifa aplicada distinta', 'Tarifa aplicada distinta a la tabla de retenciones'),
+    (r'^Tarifa aplicada distinta', 'Tarifa aplicada distinta a la de la cuenta de retención'),
     (r'^Cuenta de retención no corresponde', 'Cuenta de retención no corresponde al gasto'),
     (r'^IVA sin base gravada', 'IVA sin base gravada'),
     (r'^Factura rechazada', 'Factura rechazada en DIAN'),

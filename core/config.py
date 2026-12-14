@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 from version import __version__
@@ -5,13 +6,25 @@ from version import __version__
 APP_NAME = "Conciliador DIAN vs Contabilidad"
 APP_VERSION = __version__
 
-BASE_DIR = Path.home() / "ConciliadorDIAN"
+# Versión portable: programa compilado que no fue instalado (sin el desinstalador de Inno Setup junto al .exe), o
+# carpeta datos\portable.txt junto al programa (pruebas). Usa solo sus datos en datos\, sin servidor.
+CARPETA_PROGRAMA = Path(sys.argv[0]).resolve().parent
+CARPETA_PORTABLE = CARPETA_PROGRAMA / "datos"
+COMPILADO = "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
+PORTABLE = (CARPETA_PORTABLE / "portable.txt").exists() or (
+    COMPILADO and not any(CARPETA_PROGRAMA.glob("unins*.exe")))
+CLAVE_PORTABLE_SHA256 = "030d20733c28e882f51b7bca213ec630e1f3b1b78280b47938f504be7f82421b"  # SHA-256 de SAL_CLAVE_PORTABLE + contraseña
+SAL_CLAVE_PORTABLE = "Auditor-ACT-portable"
+INTENTOS_CLAVE_PORTABLE = 3
+
+BASE_DIR = CARPETA_PORTABLE if PORTABLE else Path.home() / "ConciliadorDIAN"
 LOG_DIR = BASE_DIR / "logs"
 LOG_FILE = LOG_DIR / "conciliador.log"
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 ICON_FILE = ASSETS_DIR / "icon.ico"
 
-CARPETA_AUTORRETENEDORES = Path(r"\\SRV-CONTAB\Servidor de Archivos\2025 SERVIDOR\APLICATIVO FELIPE\Documentos_auditor")
+CARPETA_SERVIDOR = Path(r"\\SRV-CONTAB\Servidor de Archivos\2025 SERVIDOR\APLICATIVO FELIPE\Documentos_auditor")
+CARPETA_AUTORRETENEDORES = CARPETA_PORTABLE if PORTABLE else CARPETA_SERVIDOR
 ARCHIVO_AUTORRETENEDORES = "autorretenedores.json"
 
 DEFAULT_SHEET_NAMES = {
@@ -51,7 +64,7 @@ COLUMNAS_EXCLUIDAS_AUD_COMP = ['Tipo', 'Número', 'Num.Ext', 'Fecha', 'Nit/C.C.'
                                "ELABORO", "REF1", "REF2", "REF3", "REF4", "No. AUTORIZACION(DATAFONO)",
                                # Columnas que inyecta la conciliación (re-procesos): nunca son seriales
                                "AUTORRETENCION", "BASE_2", "OTROS IMPUESTOS", "RETENCIONES", "RETEFUENTE", "RETEIVA",
-                               "ALERTA"]
+                               "% RETENCION", "DETALLE RETENCION", "% RETEIVA", "DETALLE RETEIVA", "ALERTA"]
 
 # Tributos que suman al total de la factura vs. retenciones (informativas, no suman)
 COLUMNAS_TRIBUTOS = [
@@ -83,7 +96,7 @@ CATEGORY_COLORS = {
     "base": "#16A34A",
     "base2": "#33EAEA",
     "autorretenedor": "#cc99ff",
-    **({"reteiva": "#F472B6"} if PERFIL_TRIBUTARIO_ACTIVO else {}),
+    "reteiva": "#F472B6",
 }
 CATEGORIAS_EXCLUYENTES = tuple(c for c in ("iva", "base", "autorretenedor", "reteiva") if c in CATEGORY_COLORS)
 
@@ -155,7 +168,7 @@ CONCEPTO_POR_CUENTA_RETENCION = {  # subcuenta 2365 usada -> concepto (prima sob
 }
 # Comentario del listado de autorretenedores -> tratamiento en las alertas de retención (gana la primera coincidencia).
 #   no_sujeto: no se exige retención | agropecuario: base mínima y tarifa de productos agropecuarios
-#   tarifa_reducida: no se compara la tarifa de la cuenta | observacion: solo informa (revisión manual)
+#   tarifa_reducida: se compara con la tarifa de la cuenta usada | observacion: solo informa (revisión manual)
 TRATAMIENTOS_LISTADO = (
     ("AUTORRET", "no_sujeto", "es autorretenedor: él mismo se practica la retención en la fuente"),
     ("SIMPLE", "no_sujeto", "pertenece al régimen SIMPLE: no se le practica retención en la fuente (art. 911 E.T.)"),
@@ -183,7 +196,7 @@ TRATAMIENTOS_LISTADO = (
 ETIQUETAS_TRATAMIENTO = {
     "no_sujeto": "No se exige retención",
     "agropecuario": "Se evalúa como compra de productos agropecuarios (base mínima y tarifa 1,5 % propias)",
-    "tarifa_reducida": "Se exige retención, pero no se compara la tarifa con la de la cuenta",
+    "tarifa_reducida": "Se exige retención; la tarifa se compara con la de la cuenta usada",
     "observacion": "Solo informa: no se alerta \"Sin retención\"; revisión manual",
 }
 COMENTARIOS_NO_SUJETOS = tuple(k for k, t, _ in TRATAMIENTOS_LISTADO if t == "no_sujeto")
@@ -289,7 +302,7 @@ INFO_CONCEPTOS = (
 # Guía de alertas (botón "?" en Conciliar y capítulo 11 del manual): (sección, nota, [(alerta, cuándo aparece, qué significa)])
 GUIA_ALERTAS = (
     ("Retención en la fuente (cada comprobante contable)",
-     "Base mínima (UVT) y tarifa salen de TABLA_DE_RETENCIONES.xlsx: la fila con la cuenta de retención usada (col. F); "
+     "Base mínima (UVT) sale de TABLA_DE_RETENCIONES.xlsx (la tarifa, del nombre de la cuenta de retención): la fila con la cuenta de retención usada (col. F); "
      "si no tiene, la del concepto de la cuenta (2365xx o gasto) que coincide con la tarifa y el nombre de la cuenta de "
      "retención o, en su defecto, la general (compras 10 UVT, servicios 2 UVT), según el tipo de NIT (PJ: NIT 8/9 de 9 "
      "dígitos; PN: cédula). La base mínima se aproxima al múltiplo de $1.000 (art. 868 E.T.). La base es la suma de las cuentas "
@@ -304,8 +317,9 @@ GUIA_ALERTAS = (
          ("Retención con base bajo el mínimo",
           "Se retuvo en una compra que no alcanza la base mínima del concepto de la tabla.",
           "Retención sin causa."),
-         ("Tarifa aplicada distinta a la tabla de retenciones",
-          "Lo retenido se aparta más del 15 % de la tarifa de la tabla.",
+         ("Tarifa aplicada distinta a la de la cuenta de retención",
+          "Lo retenido se aparta más del 15 % de la tarifa escrita en el nombre de la cuenta de retención (% RETENCION). "
+          "Solo con una cuenta de retención en el comprobante y si su nombre trae el %.",
           "Tarifa mal aplicada o base que incluye valores que no son base."),
          ("Cuenta de retención no corresponde al gasto",
           "La retención se registró con un concepto distinto al del gasto y uno de los dos es honorarios, arrendamientos o "
@@ -351,6 +365,13 @@ GUIA_ALERTAS = (
      "Un comentario que no coincide con ninguna se trata como observación (solo informa).",
      tuple((f"Comentario con \"{clave}\"", ETIQUETAS_TRATAMIENTO[tratamiento], f"El tercero {explicacion}.")
            for clave, tratamiento, explicacion in TRATAMIENTOS_LISTADO)),
+    ("ReteIVA (cada comprobante contable)",
+     "Cuentas marcadas como ReteIVA (por defecto 2367). % RETEIVA sale del nombre de la cuenta o, si no lo trae, de "
+     "reteIVA / IVA.",
+     (
+         ("ReteIVA distinta al 15 % del IVA", "Se retuvo IVA, pero no es el 15 % del IVA de la factura.",
+          "Valor de reteIVA mal calculado."),
+     )),
     ("Perfil tributario (hoy desactivado: no aparecen)",
      "Dependen del tipo de contribuyente y de la periodicidad de IVA de la empresa.",
      (
@@ -363,8 +384,6 @@ GUIA_ALERTAS = (
           "La empresa no está obligada a retener y registró retenciones.", "Retención indebida."),
          ("Sin reteIVA: agente de IVA y proveedor con IVA",
           "La empresa es agente de retención de IVA, el proveedor cobró IVA y no se retuvo el 15 %.", "ReteIVA omitida."),
-         ("ReteIVA distinta al 15 % del IVA", "Se retuvo IVA, pero no es el 15 % del IVA de la factura.",
-          "Valor de reteIVA mal calculado."),
          ("ReteIVA practicada sin ser agente de retención de IVA",
           "Se retuvo IVA sin que la empresa esté obligada.", "Retención indebida."),
      )),

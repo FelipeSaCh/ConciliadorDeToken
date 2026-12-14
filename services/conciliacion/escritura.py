@@ -7,10 +7,12 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from core.config import (
-    ALERTA_FILL_COLOR, DUPLICADO_FILL_COLOR, OUTPUT_SHEETS_TO_HIDE, PERFIL_TRIBUTARIO_ACTIVO, RED_FILL_COLOR,
+    ALERTA_FILL_COLOR, DUPLICADO_FILL_COLOR, OUTPUT_SHEETS_TO_HIDE, RED_FILL_COLOR,
 )
 from core.errors import ErrorSistema, ErrorUsuario
-from services.conciliacion.alertas import COL_ALERTAS, COL_DETALLE_RET, COL_TARIFA_RET, diccionario_autorretenedores
+from services.conciliacion.alertas import (
+    COL_ALERTAS, COL_DETALLE_RET, COL_DETALLE_RETEIVA, COL_TARIFA_RET, COL_TARIFA_RETEIVA, diccionario_autorretenedores,
+)
 from shared.excel_io import escritor_excel
 from shared.texto import VALORES_NULOS, normalizar_nit
 from shared.totales import agregar_fila_totales_ws, quitar_filas_totales_ws
@@ -26,12 +28,12 @@ COLUMNAS_INYECTADAS = [
     (COL_TARIFA_RET, 'tarifa_ret', "cc99ff", None),
     (COL_DETALLE_RET, 'detalle_ret', "cc99ff", None),
     ('RETEIVA', 'reteiva', "F472B6", '#,##0.00'),
+    (COL_TARIFA_RETEIVA, 'tarifa_reteiva', "F472B6", None),
+    (COL_DETALLE_RETEIVA, 'detalle_reteiva', "F472B6", None),
     ('ALERTA', 'alerta', ALERTA_FILL_COLOR, None),
 ]
 NOMBRES_INYECTADOS = {n for n, *_ in COLUMNAS_INYECTADAS}  # incluye las desactivadas, para limpiar ejecuciones previas
 NOMBRES_EXCLUSIVOS = NOMBRES_INYECTADOS - {'BASE', 'IVA'}
-if not PERFIL_TRIBUTARIO_ACTIVO:
-    COLUMNAS_INYECTADAS = [c for c in COLUMNAS_INYECTADAS if c[0] != 'RETEIVA']
 
 COLOR_MOTIVOS = {
     'DIAN - Gasto Personal': 'FFCCFF',
@@ -198,6 +200,8 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
             'tarifa_ret': calc.get(COL_TARIFA_RET, ''),
             'detalle_ret': calc.get(COL_DETALLE_RET, ''),
             'reteiva': calc.get('RETEIVA', 0),
+            'tarifa_reteiva': calc.get(COL_TARIFA_RETEIVA, ''),
+            'detalle_reteiva': calc.get(COL_DETALLE_RETEIVA, ''),
             'alerta': calc.get('ALERTA', ''),
             'auto': dict_auto.get(nit, ''),
             'tipo': str(valores[col_tipo - 1]).strip().upper() if col_tipo else '',

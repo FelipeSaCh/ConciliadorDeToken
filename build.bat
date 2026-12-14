@@ -6,6 +6,14 @@ set ICONO=assets\icon.ico
 set PY=python
 if exist "venv\Scripts\python.exe" set PY=venv\Scripts\python.exe
 for /f "delims=" %%v in ('%PY% -c "from version import __version__; print(__version__)"') do set VERSION=%%v
+
+echo Auditor v%VERSION%
+echo   1. Instalador (conectado al servidor)
+echo   2. Portable (.zip, datos propios y contrasena)
+echo   3. Ambos
+choice /c 123 /n /m "Elige una opcion [1-3]: "
+set OPCION=%errorlevel%
+
 echo Compilando version %VERSION%...
 
 %PY% -m nuitka main.py ^
@@ -35,6 +43,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if "%OPCION%"=="1" goto instalador
+echo.
+echo Armando version portable...
+%PY% empaquetar_portable.py
+if errorlevel 1 (
+  echo *** No se genero el portable. ***
+  pause
+  exit /b 1
+)
+if "%OPCION%"=="2" (
+  pause
+  exit /b 0
+)
+
+:instalador
 set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe
 if not exist "%ISCC%" set ISCC=%ProgramFiles%\Inno Setup 7\ISCC.exe
 if not exist "%ISCC%" set ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe

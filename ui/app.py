@@ -4,7 +4,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 import actualizador
-from core.config import APP_NAME, APP_VERSION, DEFAULT_SHEET_NAMES
+from core.config import APP_NAME, APP_VERSION, DEFAULT_SHEET_NAMES, PORTABLE
 from core.errors import logger
 from shared.excel_io import hojas_de
 from ui.pages.auditoria_page import AuditoriaPage
@@ -47,7 +47,7 @@ class ConciliadorApp(tk.Tk):
         super().__init__()
         configurar_estilos(self)
         self.configure(bg=PALETTE["bg"])
-        self.title(f"{APP_NAME} - v{APP_VERSION}")
+        self.title(f"{APP_NAME} - v{APP_VERSION}" + (" (portable)" if PORTABLE else ""))
         self.state("zoomed")
         self.minsize(640, 420)
         aplicar_icono(self)
@@ -61,7 +61,8 @@ class ConciliadorApp(tk.Tk):
         self.nav_buttons = {}
         self.current_page = None
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
-        actualizador.programar(self, self._cerrar)
+        if not PORTABLE:
+            actualizador.programar(self, self._cerrar)
         self._construir()
 
     # ---------------------------------------------------------------- layout
@@ -190,6 +191,10 @@ class ConciliadorApp(tk.Tk):
     def _on_actualizar(self):
         if self._ocupada():
             messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual antes de actualizar.")
+            return
+        if PORTABLE:
+            messagebox.showinfo("Actualizaciones", f"Versión portable v{APP_VERSION}: para actualizar, reemplaza la carpeta "
+                                "del programa por la nueva versión conservando la carpeta 'datos'.")
             return
         actualizador.verificar(self, True, self._cerrar)
 

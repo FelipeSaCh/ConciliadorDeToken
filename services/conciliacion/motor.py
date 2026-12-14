@@ -29,7 +29,7 @@ class ConciliadorAuditoria(Reportador):
         self.seriales_base = seriales_base or []
         self.seriales_base2 = seriales_base2 or []
         self.seriales_ret = seriales_ret or []
-        self.seriales_reteiva = (seriales_reteiva or []) if PERFIL_TRIBUTARIO_ACTIVO else []
+        self.seriales_reteiva = seriales_reteiva or []
         self.perfil = (perfil or {}) if PERFIL_TRIBUTARIO_ACTIVO else {}
         self.seriales_iva_dc = seriales_iva_dc or []
         self.seriales_base_dc = seriales_base_dc or []
@@ -105,11 +105,11 @@ class ConciliadorAuditoria(Reportador):
     def _validar_retenciones(self, df_aud_comp, df_res_auditoria, df_autorretenedores):
         if not self.seriales_ret:
             self._reportar("Sin columnas de retefuente marcadas: se omite la validación de retención en la fuente.")
+        if not self.seriales_reteiva:
+            self._reportar("Sin columnas de reteIVA marcadas: se omite la validación de reteIVA.")
         if not PERFIL_TRIBUTARIO_ACTIVO:
             self._reportar("Validando retención en la fuente vs. autorretenedores...")
         else:
-            if not self.seriales_reteiva:
-                self._reportar("Sin columnas de reteIVA marcadas: se omite la validación de reteIVA.")
             self._reportar(f"Validando retenciones según perfil: {self.perfil.get('tipo') or 'sin definir'}...")
         reglas = tabla_retenciones_repo.cargar()
         self._reportar(f"  Tabla de retenciones: {len(reglas)} concepto(s) revisado(s)" if reglas
@@ -140,6 +140,9 @@ class ConciliadorAuditoria(Reportador):
         self._reportar("Cargando hoja de auditoría de comprobantes...")
         df_aud_comp = self._cargar_auditoria(self.sheet_names['aud_comp'])
         df_autorretenedores = GestorAutorretenedores.como_dataframe()
+        if df_autorretenedores.empty:
+            self._reportar(f"ATENCIÓN: no se pudo leer el listado de autorretenedores ({GestorAutorretenedores.ARCHIVO_DATOS}) "
+                           "o está vacío: autorretenedores y régimen SIMPLE se validarán como sujetos a retención.")
 
         self._reportar("Filtrando registros y mapeando motivos de diferencias...")
         nombre_dc = self.sheet_names.get('Aud_dc')

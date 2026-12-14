@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from core.config import ARCHIVO_AUTORRETENEDORES, CARPETA_AUTORRETENEDORES
+from core.config import ARCHIVO_AUTORRETENEDORES, CARPETA_AUTORRETENEDORES, PORTABLE
 from core.errors import logger
 
 COL_NIT = "NIT"
@@ -67,6 +67,9 @@ class GestorAutorretenedores:
     # ------------------------------------------------------------ archivo
     @classmethod
     def _asegurar_carpeta(cls):
+        if PORTABLE:
+            cls.CARPETA_DATOS.mkdir(parents=True, exist_ok=True)
+            return
         try:
             if not cls.CARPETA_DATOS.exists():
                 raise FileNotFoundError(
