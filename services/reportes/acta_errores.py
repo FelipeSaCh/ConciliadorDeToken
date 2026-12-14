@@ -10,12 +10,14 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from services.conciliacion.alertas import COL_ALERTAS, explicacion_alerta, tipo_alerta
+from services.conciliacion.alertas import (
+    COL_ALERTAS, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, explicacion_alerta, tipo_alerta,
+)
 from shared.formato import escapar_xml, nit_texto
 from shared.texto import normalizar_num_ext
 
 ORIGENES = {1: "DIAN", 2: "CONTAB.", 3: "DEVOL."}
-SIN_SOPORTE = "Sin factura/documento soporte electrónico en DIAN (art. 771-2 E.T.)"
+SIN_SOPORTE = "Costo e IVA sin soporte electrónico (art. 771-2 E.T.)"
 NOVEDADES_SIN_PAREJA = ['DIAN - Sin Pareja en Contabilidad', 'CONT - Sin Pareja en DIAN', 'DEVOL - Sin Pareja en DIAN', '']
 
 ESTILO_BASE_TABLA = [
@@ -49,7 +51,7 @@ def _desde_dian_vs_cont(df):
     """Reconstruye el resultado de la conciliación desde la hoja DIAN VS CONT ya escrita en el libro."""
     from services.conciliacion.emparejamiento import _marcar_diferencias_valores
 
-    df = df.reset_index(drop=True)
+    df = df.reset_index(drop=True).rename(columns={ENCABEZADO_NOVEDAD: 'Novedad', ENCABEZADO_ALERTA: COL_ALERTAS})
     es_totales = df.apply(lambda f: f.astype(str).str.upper().str.contains(MARCA_TOTALES, regex=False).any(), axis=1)
     fin_conciliados = int(es_totales.idxmax()) if es_totales.any() else 0
     vacia = df.isna().all(axis=1)
@@ -131,12 +133,12 @@ def cargar_auditoria_guardada(ruta):
             encabezado = leer_excel(ruta, rapido=True, sheet_name=hoja, nrows=0)
         except Exception:
             continue
-        columna = next((c for c in encabezado.columns if str(c).strip().upper() == 'ALERTA'), None)
+        columna = next((c for c in encabezado.columns if str(c).strip().upper() in ('ALERTA', ENCABEZADO_ALERTA)), None)
         if columna is not None:
             df = leer_excel(ruta, rapido=True, sheet_name=hoja)
             return _desde_hoja_auditoria(df, columna), f"hoja '{hoja}' (solo alertas tributarias)"
     raise ErrorUsuario(
-        f"El archivo no tiene la hoja '{HOJA_RESULTADO}' ni una hoja de auditoría con la columna ALERTA. "
+        f"El archivo no tiene la hoja '{HOJA_RESULTADO}' ni una hoja de auditoría con la columna ALERTA TRIBUTARIA. "
         "Ejecute primero la conciliación sobre ese archivo.")
 
 

@@ -654,7 +654,8 @@ def mostrar_guia_alertas(parent):
     marco = dlg.cuerpo
     ancho_texto = 740
     ttk.Label(marco, text="Las alertas no cambian la conciliación: señalan casos para revisar. Aparecen en la columna "
-                          "ALERTA de AUD-COMP y Alertas de DIAN VS CONT; si hay varias se separan con \" / \". "
+                          "ALERTA TRIBUTARIA de AUD-COMP y DIAN VS CONT; si hay varias se separan con \" / \". La NOVEDAD CRUCE "
+                          "solo dice cómo terminó el cruce de la fila (ver la primera sección). "
                           "Diferencias menores a $50 o al 0,1 % del valor se ignoran.",
               wraplength=ancho_texto, justify="left").pack(anchor="w", pady=(0, 10))
 

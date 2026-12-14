@@ -15,6 +15,8 @@ from shared.dataframes import a_numero, buscar_columna, contiene, sumar_columnas
 from shared.texto import normalizar_ascii, normalizar_nit
 
 COL_ALERTAS = 'Alertas'
+# Encabezados en el Excel: NOVEDAD = resultado del cruce DIAN-contabilidad; ALERTA = efecto tributario
+ENCABEZADO_NOVEDAD, ENCABEZADO_ALERTA = 'NOVEDAD CRUCE', 'ALERTA TRIBUTARIA'
 NO_RESPONSABLE_IVA = "No responsable de IVA"
 PERIODOS_IVA = {"Bimestral": (2, 3), "Cuatrimestral": (4, 1)}  # (meses por periodo, periodos siguientes permitidos)
 PATRON_NOTA_CREDITO = r'cr[eé]dito'
@@ -354,9 +356,6 @@ def alertas_conciliacion(df, prioridad_dian, prioridad_cont, mask_pairs, perfil=
     # Estado y documento DIAN
     estado = df['Estado'].fillna('').astype(str).str.upper()
     agregar_alerta(alertas, es_dian & estado.str.contains('RECHAZ', na=False), 'Factura rechazada en DIAN')
-    es_nc = es_dian & contiene(df['Tipo de documento'], PATRON_NOTA_CREDITO)
-    agregar_alerta(alertas, mask_pairs & (por_grupo(es_nc, 'any') == True) & (por_grupo(es_cont, 'any') == True),  # noqa: E712
-                   'Nota crédito DIAN cruzada contra compras')
 
     nit_empresa = _nit_empresa(df, es_dian, perfil)
     if nit_empresa:
@@ -395,9 +394,9 @@ def alertas_conciliacion(df, prioridad_dian, prioridad_cont, mask_pairs, perfil=
     novedad = df['Novedad'].fillna('').astype(str)
     sin_soporte = es_cont & (novedad.str.contains('CONT - Sin Pareja en DIAN', regex=False)
                              | novedad.str.contains('CONT - Sin Num.Ext', regex=False))
-    agregar_alerta(alertas, sin_soporte, 'Sin factura/documento soporte electrónico en DIAN (art. 771-2 E.T.)')
+    agregar_alerta(alertas, sin_soporte, 'Costo e IVA sin soporte electrónico (art. 771-2 E.T.)')
     personal_cont = contable & novedad.str.startswith('CONT - Gasto Personal contabilizado')
-    agregar_alerta(alertas, personal_cont, 'Gasto personal contabilizado: no deducible (art. 107 E.T.)')
+    agregar_alerta(alertas, personal_cont, 'Gasto personal: no deducible ni IVA descontable (arts. 107 y 488 E.T.)')
     return alertas
 
 # Texto con que empieza (o que contiene) cada alerta -> nombre en GUIA_ALERTAS
@@ -409,14 +408,13 @@ _FIRMAS_ALERTA = (
     (r'^Cuenta de retención no corresponde', 'Cuenta de retención no corresponde al gasto'),
     (r'^IVA sin base gravada', 'IVA sin base gravada'),
     (r'^Factura rechazada', 'Factura rechazada en DIAN'),
-    (r'^Nota crédito DIAN cruzada', 'Nota crédito DIAN cruzada contra compras'),
     (r'^Factura a nombre de otro adquirente', 'Factura a nombre de otro adquirente (art. 771-2 E.T.)'),
     (r'^IVA supera el 19', 'IVA supera el 19 % de la base'),
     (r'^Total DIAN no cuadra', 'Total DIAN no cuadra (BASE_2 u otros impuestos)'),
     (r'^Contabilizada antes', 'Contabilizada antes de la emisión'),
     (r'^Contabilizada en año distinto', 'Contabilizada en año distinto a la emisión'),
-    (r'^Sin factura/documento soporte', 'Sin factura/documento soporte electrónico en DIAN (art. 771-2 E.T.)'),
-    (r'^Gasto personal contabilizado', 'Gasto personal contabilizado'),
+    (r'^Costo e IVA sin soporte', 'Costo e IVA sin soporte electrónico (art. 771-2 E.T.)'),
+    (r'^Gasto personal: no deducible', 'Gasto personal: no deducible ni IVA descontable (arts. 107 y 488 E.T.)'),
     (r'^IVA descontable en empresa no responsable', 'IVA descontable en empresa no responsable de IVA'),
     (r'^IVA descontable fuera del término', 'IVA descontable fuera del término (art. 496 E.T.)'),
     (r'^Retención practicada sin ser agente', 'Retención practicada sin ser agente de retención'),

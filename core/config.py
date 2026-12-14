@@ -63,7 +63,7 @@ COLUMNAS_EXCLUIDAS_AUD_COMP = ['Tipo', 'Número', 'Num.Ext', 'Fecha', 'Nit/C.C.'
                                "NO.EXT", "AÑO", "MES", "DIA", "NIT", "TERCERO", "SUC.PTO", "DOCRELA", "CCOSTO", "SCCOSTO", "DETALLE", "Unnamed: 17",
                                "ELABORO", "REF1", "REF2", "REF3", "REF4", "No. AUTORIZACION(DATAFONO)",
                                # Columnas que inyecta la conciliación (re-procesos): nunca son seriales
-                               "AUTORRETENCION", "BASE_2", "OTROS IMPUESTOS", "RETENCIONES", "RETEFUENTE", "RETEIVA",
+                               "AUTORRETENCION", "BASE_2", "OTROS IMPUESTOS", "RETENCIONES", "RETEFUENTE", "RETEIVA", "ALERTA TRIBUTARIA",
                                "% RETENCION", "DETALLE RETENCION", "% RETEIVA", "DETALLE RETEIVA", "ALERTA"]
 
 # Tributos que suman al total de la factura vs. retenciones (informativas, no suman)
@@ -301,6 +301,32 @@ INFO_CONCEPTOS = (
 )
 # Guía de alertas (botón "?" en Conciliar y capítulo 11 del manual): (sección, nota, [(alerta, cuándo aparece, qué significa)])
 GUIA_ALERTAS = (
+    ("Novedades del cruce (columna NOVEDAD CRUCE): no son alertas",
+     "La NOVEDAD CRUCE dice cómo terminó el cruce de cada fila entre DIAN, AUD-COMP y devoluciones (si encontró su "
+     "pareja). La ALERTA TRIBUTARIA dice qué efecto fiscal tiene un hecho (deducibilidad, IVA descontable, retenciones). "
+     "Una novedad puede originar una alerta, pero la alerta solo describe el efecto.",
+     (
+         ("DIAN - Sin Pareja en Contabilidad", "La factura DIAN no se encontró en AUD-COMP (por Num.Ext y NIT).",
+          "Factura pendiente de contabilizar o contabilizada con otro Num.Ext."),
+         ("DIAN - Sin Pareja en Contabilidad ni Devoluciones",
+          "Nota o factura DIAN que tampoco se encontró en la hoja de devoluciones.", "Pendiente de contabilizar."),
+         ("CONT - Sin Pareja en DIAN", "El comprobante de AUD-COMP no tiene factura DIAN con ese Num.Ext.",
+          "Revisar el Num.Ext o solicitar la factura (genera alerta de soporte)."),
+         ("DEVOL - Sin Pareja en DIAN", "La devolución contable no tiene nota crédito DIAN.",
+          "Revisar el Num.Ext o solicitar la nota crédito."),
+         ("DIAN / CONT - DUPLICADO", "El mismo Num.Ext y NIT aparece más de una vez en el Token o en AUD-COMP.",
+          "Posible doble registro."),
+         ("DIAN / CONT - Sin Num.Ext", "La fila no tiene número de factura para cruzar.",
+          "Completar el Num.Ext en la contabilidad."),
+         ("DIAN - Gasto Personal", "La factura está marcada como gasto personal en la hoja Contabilidad.",
+          "No debe estar en AUD-COMP."),
+         ("CONT - Gasto Personal contabilizado", "AUD-COMP tiene una factura que está marcada como gasto personal.",
+          "Retirarla del costo o gasto (genera alerta tributaria)."),
+         ("No coincide tercero", "La pareja cruzó por Num.Ext, pero el NIT contable no es el emisor ni el receptor DIAN.",
+          "Tercero mal registrado."),
+         ("Dif. formato de factura", "La pareja cruzó por similitud del Num.Ext y valores iguales (mismo NIT).",
+          "Corregir el Num.Ext para que coincida con la DIAN."),
+     )),
     ("Retención en la fuente (cada comprobante contable)",
      "Base mínima (UVT) sale de TABLA_DE_RETENCIONES.xlsx (la tarifa, del nombre de la cuenta de retención): la fila con la cuenta de retención usada (col. F); "
      "si no tiene, la del concepto de la cuenta (2365xx o gasto) que coincide con la tarifa y el nombre de la cuenta de "
@@ -336,9 +362,6 @@ GUIA_ALERTAS = (
      (
          ("Factura rechazada en DIAN", "El estado de la factura en el Token dice \"Rechazada\".",
           "La factura no sirve como soporte de costo ni de IVA."),
-         ("Nota crédito DIAN cruzada contra compras",
-          "Una nota crédito de la DIAN quedó emparejada con un comprobante de compra.",
-          "Debió registrarse como devolución."),
          ("Factura a nombre de otro adquirente (art. 771-2 E.T.)",
           "Una factura recibida está a nombre de un NIT distinto al de la empresa.",
           "Ese costo no es deducible y el IVA no es descontable."),
@@ -352,10 +375,10 @@ GUIA_ALERTAS = (
           "Causación anticipada."),
          ("Contabilizada en año distinto a la emisión", "La factura es de un año y se contabilizó en otro.",
           "Afecta el año en que se toma el costo (corte de periodo)."),
-         ("Sin factura/documento soporte electrónico en DIAN (art. 771-2 E.T.)",
-          "Comprobante contable sin factura electrónica en la DIAN (sin pareja o sin Num.Ext).",
+         ("Costo e IVA sin soporte electrónico (art. 771-2 E.T.)",
+          "La NOVEDAD CRUCE del comprobante contable es 'CONT - Sin Pareja en DIAN' o 'CONT - Sin Num.Ext'.",
           "Costo e IVA sin soporte: solicitar la factura o el documento soporte."),
-         ("Gasto personal contabilizado",
+         ("Gasto personal: no deducible ni IVA descontable (arts. 107 y 488 E.T.)",
           "Un comprobante contable tiene el Num.Ext (y NIT) de una factura DIAN que la hoja Contabilidad marca como gasto "
           "personal (TIPO o concepto con \"PERSONAL\").",
           "No es costo ni gasto deducible (art. 107 E.T.) y su IVA no es descontable (art. 488 E.T.)."),

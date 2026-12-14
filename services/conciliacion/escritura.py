@@ -11,7 +11,7 @@ from core.config import (
 )
 from core.errors import ErrorSistema, ErrorUsuario
 from services.conciliacion.alertas import (
-    COL_ALERTAS, COL_DETALLE_RET, COL_DETALLE_RETEIVA, COL_TARIFA_RET, COL_TARIFA_RETEIVA, diccionario_autorretenedores,
+    COL_ALERTAS, COL_DETALLE_RET, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, COL_DETALLE_RETEIVA, COL_TARIFA_RET, COL_TARIFA_RETEIVA, diccionario_autorretenedores,
 )
 from shared.excel_io import escritor_excel
 from shared.texto import VALORES_NULOS, normalizar_nit
@@ -30,9 +30,9 @@ COLUMNAS_INYECTADAS = [
     ('RETEIVA', 'reteiva', "F472B6", '#,##0.00'),
     (COL_TARIFA_RETEIVA, 'tarifa_reteiva', "F472B6", None),
     (COL_DETALLE_RETEIVA, 'detalle_reteiva', "F472B6", None),
-    ('ALERTA', 'alerta', ALERTA_FILL_COLOR, None),
+    (ENCABEZADO_ALERTA, 'alerta', ALERTA_FILL_COLOR, None),
 ]
-NOMBRES_INYECTADOS = {n for n, *_ in COLUMNAS_INYECTADAS}  # incluye las desactivadas, para limpiar ejecuciones previas
+NOMBRES_INYECTADOS = {n for n, *_ in COLUMNAS_INYECTADAS} | {'ALERTA'}  # incluye las desactivadas, para limpiar ejecuciones previas
 NOMBRES_EXCLUSIVOS = NOMBRES_INYECTADOS - {'BASE', 'IVA'}
 
 COLOR_MOTIVOS = {
@@ -292,14 +292,14 @@ def _formatear_dian_vs_cont(ws, df, res):
         cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
         cell.border = THIN_BORDER
 
-    ci = {k: _indice(df, k) for k in ('Fecha', 'Novedad', 'Tipo de documento', 'BASE', 'IVA', 'Num.Ext', 'NIT Emisor',
-                                      COL_ALERTAS)}
+    ci = {k: _indice(df, k) for k in ('Fecha', ENCABEZADO_NOVEDAD, 'Tipo de documento', 'BASE', 'IVA', 'Num.Ext',
+                                      'NIT Emisor', ENCABEZADO_ALERTA)}
     fills = {}
 
     for r in range(2, max_row + 1):
         i = r - 2
         fecha = ws.cell(row=r, column=ci['Fecha']).value if ci['Fecha'] else None
-        motivo = ws.cell(row=r, column=ci['Novedad']).value if ci['Novedad'] else ''
+        motivo = ws.cell(row=r, column=ci[ENCABEZADO_NOVEDAD]).value if ci[ENCABEZADO_NOVEDAD] else ''
         motivo = str(motivo).strip() if motivo and str(motivo).strip() else ''
         color = _color_fila(
             motivo, _valor(res.incompletas, i, True), _valor(res.prefix_doc_group, i, ''),
@@ -328,8 +328,8 @@ def _formatear_dian_vs_cont(ws, df, res):
             ws.cell(row=r, column=ci['Num.Ext']).fill = FILL_ROJO
         if ci['NIT Emisor'] and _valor(res.dif_nit, i):
             ws.cell(row=r, column=ci['NIT Emisor']).fill = FILL_ROJO
-        if ci[COL_ALERTAS] and ws.cell(row=r, column=ci[COL_ALERTAS]).value:
-            ws.cell(row=r, column=ci[COL_ALERTAS]).fill = FILL_ALERTA
+        if ci[ENCABEZADO_ALERTA] and ws.cell(row=r, column=ci[ENCABEZADO_ALERTA]).value:
+            ws.cell(row=r, column=ci[ENCABEZADO_ALERTA]).fill = FILL_ALERTA
 
     if ci['BASE'] and ci['IVA']:
         _recuadrar_parejas(ws, res.box_color, min(ci['BASE'], ci['IVA']), max(ci['BASE'], ci['IVA']))
@@ -413,7 +413,7 @@ def escribir_resultados(file_path, sheet_names, nombre_dc, df_resultado, df_audi
                         df_autorretenedores, res):
     try:
         with escritor_excel(file_path, hoja_activa='DIAN VS CONT') as writer:
-            df = res.df_dian_vs_cont
+            df = res.df_dian_vs_cont.rename(columns={'Novedad': ENCABEZADO_NOVEDAD, COL_ALERTAS: ENCABEZADO_ALERTA})
             df_resultado.to_excel(writer, index=False, sheet_name='Resultados')
             df_auditoria.to_excel(writer, index=False, sheet_name='auditoria')
             df.to_excel(writer, index=False, sheet_name='DIAN VS CONT')

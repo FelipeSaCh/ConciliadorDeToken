@@ -62,7 +62,7 @@ class TestReproceso(PruebaLibro):
         for _ in range(3):
             self.conciliar(ruta)
         columnas = [str(c).split(".")[0] for c in self.hoja(ruta, "AUD-COMP").columns]  # pandas renombra repetidas: X.1
-        for nombre in ("AUTORRETENCION", "BASE", "IVA", "ALERTA", "RETEFUENTE"):
+        for nombre in ("AUTORRETENCION", "BASE", "IVA", "ALERTA TRIBUTARIA", "RETEFUENTE"):
             self.assertEqual(columnas.count(nombre), 1, nombre)
 
     def test_columna_inyectada_movida_por_el_usuario(self):
@@ -70,7 +70,7 @@ class TestReproceso(PruebaLibro):
         self.conciliar(ruta)
         wb = load_workbook(ruta)
         ws = wb["AUD-COMP"]
-        col = [c.value for c in ws[1]].index("ALERTA") + 1
+        col = [c.value for c in ws[1]].index("ALERTA TRIBUTARIA") + 1
         valores = [ws.cell(row=r, column=col).value for r in range(1, ws.max_row + 1)]
         ws.delete_cols(col)
         destino = ws.max_column + 1
@@ -79,7 +79,7 @@ class TestReproceso(PruebaLibro):
         wb.save(ruta)
         self.conciliar(ruta)
         columnas = [str(c).split(".")[0] for c in self.hoja(ruta, "AUD-COMP").columns]
-        self.assertEqual(columnas.count("ALERTA"), 1)
+        self.assertEqual(columnas.count("ALERTA TRIBUTARIA"), 1)
 
     def test_token_siempre_se_reescribe(self):
         ruta = crear_libro(self.dir / "libro.xlsx")
@@ -112,10 +112,10 @@ class TestPersonales(PruebaLibro):
         self.assertEqual(resumen["filas_personales"], 1)
         dvc = self.hoja(ruta, "DIAN VS CONT").fillna("")
         dian = dvc[dvc["Num.Ext"] == "FV200"]
-        self.assertTrue(dian["Novedad"].str.startswith("DIAN - Gasto Personal").any())
-        self.assertTrue(dian["Novedad"].str.startswith("CONT - Gasto Personal contabilizado").any())
-        self.assertTrue(dian["Alertas"].str.contains("art. 107 E.T.").any())
-        self.assertFalse(dvc["Alertas"].str.contains("Sin factura/documento soporte").any())
+        self.assertTrue(dian["NOVEDAD CRUCE"].str.startswith("DIAN - Gasto Personal").any())
+        self.assertTrue(dian["NOVEDAD CRUCE"].str.startswith("CONT - Gasto Personal contabilizado").any())
+        self.assertTrue(dian["ALERTA TRIBUTARIA"].str.contains("arts. 107 y 488 E.T.").any())
+        self.assertFalse(dvc["ALERTA TRIBUTARIA"].str.contains("Costo e IVA sin soporte").any())
 
     def test_personal_marcado_en_reproceso(self):
         ruta = crear_libro(self.dir / "libro.xlsx")
@@ -134,7 +134,7 @@ class TestPersonales(PruebaLibro):
         self.cambiar(ruta, "contabilidad", "C5", "GASTO")
         self.assertEqual(self.conciliar(ruta)["filas_personales"], 0)
         dvc = self.hoja(ruta, "DIAN VS CONT").fillna("")
-        self.assertFalse(dvc["Novedad"].str.contains("Personal").any())
+        self.assertFalse(dvc["NOVEDAD CRUCE"].str.contains("Personal").any())
 
     def test_tipo_detalle_desactualizado_no_manda(self):
         ruta = crear_libro(self.dir / "libro.xlsx")
