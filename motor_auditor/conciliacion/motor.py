@@ -21,7 +21,7 @@ from motor_auditor.conciliacion.escritura import escribir_resultados
 from motor_auditor.constantes import TOKEN_SHEETS
 from motor_auditor.datos import FABRICA, SIN_LISTADO, DatosAuditoria
 from motor_auditor.errores import ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
-from motor_auditor.excel.hojas import resolver_hojas
+from motor_auditor.reconocimiento import reconocer_hojas, resolver_hojas
 from motor_auditor.excel.io_excel import cargar_hoja_encabezado_variable, hojas_de, respaldo_unico
 from motor_auditor.token import FormateadorToken
 
@@ -142,13 +142,15 @@ class ConciliadorAuditoria(Reportador):
     """Conciliación completa sobre un libro de Excel: escribe 'DIAN VS CONT', 'Resultados', 'auditoria' y las columnas
     de resultados en AUD-COMP (y devoluciones) del mismo libro.
 
-    hojas: {'principal', 'contabilidad', 'terceros', 'aud_comp', 'Aud_dc'} -> nombre de hoja. Las del Token se ubican
-    solas si no se indican o no existen (ver motor_auditor.excel.hojas)."""
+    sheet_names: {'principal', 'contabilidad', 'terceros', 'aud_comp', 'Aud_dc'} -> nombre de hoja. Las del Token se
+    ubican solas si no se indican o no existen. Con None, todas se reconocen en el libro (motor_auditor.reconocimiento):
+    Token y AUD-COMP deben reconocerse con seguridad (si no, ErrorUsuario con las alternativas); Contabilidad,
+    Terceros y devoluciones se usan solo si se reconocen con seguridad."""
 
-    def __init__(self, file_path, sheet_names, columnas=None, datos=None, filtro_grupo="Ambos",
+    def __init__(self, file_path, sheet_names=None, columnas=None, datos=None, filtro_grupo="Ambos",
                  progress_callback=None):
         self.file_path = Path(file_path)
-        self.sheet_names = dict(sheet_names)
+        self.sheet_names = dict(sheet_names) if sheet_names is not None else None
         self.columnas = columnas or ColumnasAuditoria()
         self.datos = datos or DatosAuditoria.de_fabrica()
         self.filtro_grupo = filtro_grupo
@@ -161,6 +163,11 @@ class ConciliadorAuditoria(Reportador):
             hojas = hojas_de(self.file_path)
         except Exception as e:
             raise ErrorSistema(f"No se pudo abrir el archivo Excel: {e}") from e
+        if self.sheet_names is None:
+            self._reportar("Reconociendo las hojas del libro...")
+            rec = reconocer_hojas(self.file_path, tipos=('principal', 'contabilidad', 'terceros', 'aud_comp', 'Aud_dc'))
+            self.sheet_names = {**dict.fromkeys(rec.resultados, ''), **rec.hojas(),
+                                **rec.exigir(['principal', 'aud_comp'])}
         self._reportar("Ubicando las hojas Token, Contabilidad y Terceros en el libro...")
         self.sheet_names, mensajes = resolver_hojas(self.file_path, self.sheet_names)
         for mensaje in mensajes:

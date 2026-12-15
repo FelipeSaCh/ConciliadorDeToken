@@ -28,6 +28,20 @@ def hojas_de(ruta):
         return list(xls.sheet_names)
 
 
+def muestra_libro(ruta, filas=30):
+    """{hoja: [tuplas]} con las primeras filas de cada hoja en una sola lectura (celdas vacías = None). Libro que no
+    se puede leer: ErrorUsuario."""
+    try:
+        muestras = leer_excel(ruta, rapido=True, sheet_name=None, header=None, nrows=filas)
+    except Exception:
+        try:
+            muestras = pd.read_excel(ruta, sheet_name=None, header=None, nrows=filas)
+        except Exception as e:
+            raise ErrorUsuario(f"No se pudo leer el libro '{ruta}': {e}") from e
+    return {str(h): [tuple(None if pd.isna(v) else v for v in fila) for fila in df.itertuples(index=False)]
+            for h, df in muestras.items()}
+
+
 def cargar_hoja_encabezado_variable(ruta, hoja):
     """Usa como encabezado la primera fila (de las 10 primeras) con 3+ valores no nulos."""
     try:

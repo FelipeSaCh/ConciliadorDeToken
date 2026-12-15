@@ -13,7 +13,7 @@ from motor_auditor.constantes import COLUMNAS_OTROS_IMPUESTOS, COLUMNAS_TOKEN_RE
 from motor_auditor.errores import ColumnaFaltanteError, ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
 from motor_auditor.comun.dataframes import a_numero, buscar_columna, es_personal, limpiar_encabezados
 from motor_auditor.excel.io_excel import escritor_excel, hojas_de, leer_hoja_por_palabra_clave
-from motor_auditor.excel.hojas import resolver_hojas
+from motor_auditor.reconocimiento import resolver_hojas
 from motor_auditor.comun.texto import es_nota_credito, limpiar_codigo, normalizar_nit
 from motor_auditor.comun.totales import agregar_fila_totales_ws, quitar_fila_totales
 

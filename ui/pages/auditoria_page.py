@@ -10,7 +10,7 @@ from data import parametros_repo
 from ui.dialogs import configurar_categorias_cuentas, configurar_parametros_tributarios
 from motor_auditor.comun.cuentas import ordenar_por_prefijos
 from motor_auditor.excel.io_excel import cargar_hoja_encabezado_variable
-from ui.pages.base import Pagina, asignar_hojas
+from ui.pages.base import Pagina, aplicar_reconocimiento, asignar_hojas, indicador_hoja
 from ui.theme import PALETTE, fuente
 from ui.widgets import (
     SerialesChecklist, boton_primario, boton_secundario, card, chip_info, encabezado_card,
@@ -58,7 +58,7 @@ class AuditoriaPage(Pagina):
         grid = ttk.Frame(c, style="Card.TFrame")
         grid.pack(fill=tk.X, anchor="n")
 
-        self.combos = {}
+        self.combos, self.indicadores = {}, {}
         for i, clave in enumerate(SHEET_ORDER):
             opcional = clave in OPTIONAL_SHEETS
             ttk.Label(grid, text=SHEET_LABELS[clave] + ("" if opcional else "  *"),
@@ -67,6 +67,8 @@ class AuditoriaPage(Pagina):
             combo = ttk.Combobox(grid, textvariable=self.app.sheet_vars[clave], width=35, state="readonly", cursor="hand2")
             combo.grid(row=i, column=1, sticky="ew", pady=8)
             self.combos[clave] = combo
+            self.indicadores[clave] = indicador_hoja(grid, combo)
+            self.indicadores[clave].grid(row=i, column=3, sticky="w", padx=(12, 0))
             if clave in ("aud_comp", "Aud_dc"):
                 combo.bind("<<ComboboxSelected>>", lambda _e, k=clave: self.refrescar_seriales(k))
             if opcional:
@@ -155,12 +157,16 @@ class AuditoriaPage(Pagina):
         return res
 
     def on_archivo_cargado(self, hojas):
+        rec = self.app.reconocimiento
         for clave, combo in self.combos.items():
-            asignar_hojas(combo, self.app.sheet_vars[clave], hojas, clave in OPTIONAL_SHEETS)
+            asignar_hojas(combo, self.app.sheet_vars[clave], hojas, clave in OPTIONAL_SHEETS, reiniciar=rec is None)
+            aplicar_reconocimiento(self.app.sheet_vars[clave], self.indicadores[clave],
+                                   rec.resultados.get(clave) if rec else None, hojas, clave in OPTIONAL_SHEETS)
 
     def on_archivo_liberado(self):
         for clave, combo in self.combos.items():
             combo['values'] = []
+            self.indicadores[clave].configure(text="")
             self.app.sheet_vars[clave].set("" if clave in OPTIONAL_SHEETS else DEFAULT_SHEET_NAMES[clave])
         for checklist in self.seriales.values():
             checklist.poblar([])

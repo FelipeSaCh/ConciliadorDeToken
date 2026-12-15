@@ -5,7 +5,8 @@ Dos formas de uso:
 - Sobre un libro de Excel (lee y escribe en el mismo libro, con respaldo):
     datos = cargar_datos([r"\\\\servidor\\Documentos_auditor", r"C:\\auditor\\datos"])
     formatear_token("libro.xlsx", {"principal": "Token", "contabilidad": "contabilidad", "terceros": "TERCEROS"})
-    ConciliadorAuditoria("libro.xlsx", hojas, columnas=ColumnasAuditoria(iva=[...], base=[...]), datos=datos).ejecutar()
+    rec = reconocer_hojas("libro.xlsx")      # qué hoja es cada cosa (CONFIABLE / AMBIGUA / DEBIL / AUSENTE)
+    ConciliadorAuditoria("libro.xlsx", columnas=ColumnasAuditoria(iva=[...], base=[...]), datos=datos).ejecutar()
 
 - En memoria, sin archivos:
     resultado = conciliar_dataframes(df_token, df_aud_comp, columnas, datos)
@@ -16,6 +17,7 @@ from motor_auditor.conciliacion import (
 from motor_auditor.datos import DatosAuditoria, cargar_datos
 from motor_auditor.errores import ColumnaFaltanteError, ErrorSistema, ErrorUsuario, HojaNoEncontradaError
 from motor_auditor.excel.io_excel import configurar_respaldos
+from motor_auditor.reconocimiento import AMBIGUA, AUSENTE, CONFIABLE, DEBIL, Reconocimiento, reconocer_hojas
 from motor_auditor.movimientos import TransformadorMovimientos, transformar_movimientos_df
 from motor_auditor.token import FormateadorToken, formatear_token_df
 from motor_auditor.version import __version__
@@ -32,7 +34,7 @@ def transformar_movimientos(ruta, hoja_origen, prefijos_permitidos=None, progres
 
 
 __all__ = [
-    "ColumnaFaltanteError", "ColumnasAuditoria", "ConciliadorAuditoria", "DatosAuditoria", "ErrorSistema",
+    "AMBIGUA", "AUSENTE", "CONFIABLE", "DEBIL", "Reconocimiento", "reconocer_hojas", "ColumnaFaltanteError", "ColumnasAuditoria", "ConciliadorAuditoria", "DatosAuditoria", "ErrorSistema",
     "ErrorUsuario", "FormateadorToken", "HojaNoEncontradaError", "ResultadoAuditoria", "TransformadorMovimientos",
     "__version__", "cargar_datos", "conciliar_dataframes", "configurar_respaldos", "contar_alertas",
     "formatear_token", "formatear_token_df", "transformar_movimientos", "transformar_movimientos_df",

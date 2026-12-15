@@ -48,9 +48,13 @@ class IvaPage(Pagina):
         self.btn_vista.configure(state=estado)
 
     def on_archivo_cargado(self, hojas):
-        asignar_hojas(self.combo, self.hoja_var, hojas)
-        if self.hoja_var.get() not in hojas:
-            self.hoja_var.set(hojas[0] if hojas else "")
+        asignar_hojas(self.combo, self.hoja_var, hojas, opcional=True)
+        rec = self.app.reconocimiento
+        token = rec.resultados.get("principal") if rec else None
+        if token and token.hoja:  # la misma hoja de Token reconocida para la conciliación; si hay duda, la elige el usuario
+            self.hoja_var.set(token.hoja)
+        elif self.hoja_var.get() not in hojas:
+            self.hoja_var.set("")
 
     def on_archivo_liberado(self):
         self.combo['values'] = []

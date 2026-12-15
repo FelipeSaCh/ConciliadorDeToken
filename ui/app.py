@@ -7,6 +7,7 @@ import actualizador
 from core.config import APP_NAME, APP_VERSION, DEFAULT_SHEET_NAMES, PORTABLE
 from core.errors import logger
 from motor_auditor.excel.io_excel import hojas_de
+from motor_auditor.reconocimiento import reconocer_hojas
 from ui.pages.auditoria_page import AuditoriaPage
 from ui.pages.autorretenedores_page import AutorretenedoresPage
 from ui.pages.ejecucion_page import EjecucionPage
@@ -56,6 +57,7 @@ class ConciliadorApp(tk.Tk):
         self.file_path = tk.StringVar()
         self.sheet_vars = {clave: tk.StringVar(value=nombre) for clave, nombre in DEFAULT_SHEET_NAMES.items()}
         self.hojas_disponibles = []
+        self.reconocimiento = None
         self.paginas = {}
         self.marcos = {}
         self.nav_buttons = {}
@@ -222,6 +224,11 @@ class ConciliadorApp(tk.Tk):
             messagebox.showerror("Error al abrir archivo", f"No se pudo abrir el archivo:\n{e}")
             return
 
+        try:  # una sola lectura de muestra; la hoja que ya estaba elegida se respeta si cumple su estructura
+            self.reconocimiento = reconocer_hojas(ruta, {k: v.get() for k, v in self.sheet_vars.items()})
+        except Exception as e:
+            logger.warning(f"No se pudieron reconocer las hojas de {ruta}: {e}")
+            self.reconocimiento = None
         self.file_path.set(ruta)
         self.hojas_disponibles = hojas
         for pagina in self.paginas.values():
@@ -234,6 +241,7 @@ class ConciliadorApp(tk.Tk):
             return
         self.file_path.set("")
         self.hojas_disponibles = []
+        self.reconocimiento = None
         for pagina in self.paginas.values():
             pagina.on_archivo_liberado()
         gc.collect()

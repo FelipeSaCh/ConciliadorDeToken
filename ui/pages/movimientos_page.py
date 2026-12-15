@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from motor_auditor.movimientos import TIPO_GENERICO, TransformadorMovimientos
-from ui.pages.base import Pagina, asignar_hojas
+from ui.pages.base import Pagina, aplicar_reconocimiento, asignar_hojas, indicador_hoja
 from ui.theme import PALETTE
 from ui.widgets import ScrollableChecklist, boton_primario, card, encabezado_card, habilitar_boton
 
@@ -26,6 +26,8 @@ class MovimientosPage(Pagina):
         self.combo = ttk.Combobox(fila, textvariable=self.hoja_var, width=50, state="readonly", cursor="hand2")
         self.combo.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.combo.bind("<<ComboboxSelected>>", lambda _e: self._refrescar_tipos())
+        self.lbl_reconocida = indicador_hoja(fila, self.combo)
+        self.lbl_reconocida.pack(side=tk.LEFT, padx=(12, 0))
 
         tipos = card(self, fill=tk.BOTH, expand=True, pady=(0, 20))
         encabezado_card(tipos, "Tipos de documento a procesar",
@@ -53,9 +55,10 @@ class MovimientosPage(Pagina):
         self.lbl_pct.pack(side=tk.LEFT, padx=(12, 0))
 
     def on_archivo_cargado(self, hojas):
-        asignar_hojas(self.combo, self.hoja_var, hojas)
-        if self.hoja_var.get() not in hojas:
-            self.hoja_var.set(hojas[0] if hojas else "")
+        rec = self.app.reconocimiento
+        asignar_hojas(self.combo, self.hoja_var, hojas, opcional=True)
+        aplicar_reconocimiento(self.hoja_var, self.lbl_reconocida, rec.resultados.get("movimientos") if rec else None,
+                               hojas)
 
     def on_archivo_liberado(self):
         self.combo['values'] = []

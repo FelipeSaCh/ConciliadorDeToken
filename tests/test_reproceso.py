@@ -16,7 +16,7 @@ from motor_auditor.conciliacion import ColumnasAuditoria, ConciliadorAuditoria
 from motor_auditor.datos import DatosAuditoria
 from motor_auditor.conciliacion.preparacion import completar_columnas_token
 from motor_auditor.token import FormateadorToken
-from motor_auditor.excel.hojas import resolver_hojas
+from motor_auditor.reconocimiento import resolver_hojas
 
 LISTADO = pd.DataFrame([{"NIT": "860001942", "COMENTARIO": "AUTORRETENEDORES"}])
 

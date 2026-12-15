@@ -3,7 +3,7 @@ from tkinter import messagebox, ttk
 
 from core.config import OPTIONAL_SHEETS, SHEET_LABELS, TOKEN_SHEETS
 from motor_auditor.token import FormateadorToken
-from ui.pages.base import Pagina, asignar_hojas
+from ui.pages.base import Pagina, aplicar_reconocimiento, asignar_hojas, indicador_hoja
 from ui.widgets import boton_primario, card, encabezado_card, habilitar_boton
 
 
@@ -18,7 +18,7 @@ class TokenPage(Pagina):
 
         grid = ttk.Frame(c, style="Card.TFrame")
         grid.pack(fill=tk.X, anchor="n")
-        self.combos = {}
+        self.combos, self.indicadores = {}, {}
         for i, clave in enumerate(TOKEN_SHEETS):
             opcional = clave in OPTIONAL_SHEETS
             ttk.Label(grid, text=SHEET_LABELS[clave] + ("" if opcional else "  *"),
@@ -27,6 +27,8 @@ class TokenPage(Pagina):
             combo = ttk.Combobox(grid, textvariable=self.app.sheet_vars[clave], width=50, state="readonly", cursor="hand2")
             combo.grid(row=i, column=1, sticky="ew", pady=10)
             self.combos[clave] = combo
+            self.indicadores[clave] = indicador_hoja(grid, combo)
+            self.indicadores[clave].grid(row=i, column=2, sticky="w", padx=(12, 0))
         grid.columnconfigure(1, weight=1)
 
         fila = ttk.Frame(c, style="Card.TFrame")
@@ -37,12 +39,17 @@ class TokenPage(Pagina):
         self.lbl_estado.pack(side=tk.LEFT, padx=(20, 0))
 
     def on_archivo_cargado(self, hojas):
+        rec = self.app.reconocimiento
         for clave, combo in self.combos.items():
             asignar_hojas(combo, self.app.sheet_vars[clave], hojas, clave in OPTIONAL_SHEETS, reiniciar=False)
+            aplicar_reconocimiento(self.app.sheet_vars[clave], self.indicadores[clave],
+                                   rec.resultados.get(clave) if rec else None, hojas, clave in OPTIONAL_SHEETS)
 
     def on_archivo_liberado(self):
         for combo in self.combos.values():
             combo['values'] = []
+        for lbl in self.indicadores.values():
+            lbl.configure(text="")
         self.lbl_estado.configure(text="")
 
     def _on_formatear(self):
