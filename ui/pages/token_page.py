@@ -46,7 +46,7 @@ class TokenPage(Pagina):
         self.lbl_estado.configure(text="")
 
     def _on_formatear(self):
-        if self.ocupada or not self.app.requiere_archivo():
+        if not self.app.requiere_archivo() or not self.puede_iniciar():
             return
         principal = self.app.sheet_vars["principal"].get().strip()
         if not principal:
@@ -81,4 +81,4 @@ class TokenPage(Pagina):
     def _on_error(self, mensaje, es_sistema):
         self._set_ocupada(False)
         self.lbl_estado.configure(text=f"Error: {mensaje}")
-        (messagebox.showerror if es_sistema else messagebox.showwarning)("Error", mensaje)
+        self.mostrar_error(mensaje, es_sistema)

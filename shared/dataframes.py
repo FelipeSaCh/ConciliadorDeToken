@@ -2,6 +2,8 @@ import pandas as pd
 
 from shared.texto import VALORES_NULOS
 
+PATRON_PERSONAL = r'^\s*(?:GASTOS?\s+)?PERSONAL(?:ES)?\b'
+
 
 def limpiar_encabezados(df, mayus=False):
     cols = df.columns.astype(str).str.replace(r'[\r\n\t]', '', regex=True).str.strip()
@@ -42,13 +44,14 @@ def contiene(serie, texto):
 
 
 def es_personal(df):
-    """Gasto personal: CONCEPTO (TIPO + DETALLE de Contabilidad) o TIPO contienen 'PERSONAL'. Los Emitidos (ventas)
+    """Gasto personal: el TIPO de Contabilidad, o el CONCEPTO (TIPO + DETALLE), EMPIEZA por 'PERSONAL(ES)' o
+    'GASTO(S) PERSONAL(ES)'. 'Servicios de personal temporal' o 'dotación personal' no lo son. Los Emitidos (ventas)
     no son gasto personal, salvo el documento soporte (compra a no obligados). Misma regla en el formateo del Token,
     la conciliación y el informe de IVA."""
     marca = pd.Series(False, index=df.index)
     for col in ('CONCEPTO', 'TIPO'):
         if col in df.columns:
-            marca |= df[col].fillna('').astype(str).str.upper().str.contains('PERSONAL', regex=False)
+            marca |= df[col].fillna('').astype(str).str.upper().str.contains(PATRON_PERSONAL, regex=True)
     col_grupo, col_doc = buscar_columna(df.columns, 'Grupo'), buscar_columna(df.columns, 'Tipo de documento')
     if col_grupo:
         emitido = contiene(df[col_grupo], 'emitido')

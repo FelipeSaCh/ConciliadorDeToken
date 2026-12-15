@@ -52,7 +52,7 @@ def _desde_dian_vs_cont(df):
     from services.conciliacion.emparejamiento import _marcar_diferencias_valores
 
     df = df.reset_index(drop=True).rename(columns={ENCABEZADO_NOVEDAD: 'Novedad', ENCABEZADO_ALERTA: COL_ALERTAS})
-    es_totales = df.apply(lambda f: f.astype(str).str.upper().str.contains(MARCA_TOTALES, regex=False).any(), axis=1)
+    es_totales = df.astype(str).apply(lambda c: c.str.upper().str.contains(MARCA_TOTALES, regex=False)).any(axis=1)
     fin_conciliados = int(es_totales.idxmax()) if es_totales.any() else 0
     vacia = df.isna().all(axis=1)
     en_bloque = pd.Series(np.arange(len(df)) < fin_conciliados, index=df.index)
@@ -160,7 +160,13 @@ class GeneradorActaErrores:
         return f"Acta_Auditoria_{self.ruta_original.stem}_{datetime.now().strftime('%Y%m%d')}.pdf"
 
     def _p(self, texto):
+        """Celda con marcado de reportlab (<b>, <i>): el texto que venga de los datos debe ir escapado."""
         return Paragraph(str(texto), self.estilo_celda)
+
+    def _dato(self, valor, largo=None):
+        """Celda con un valor del libro: se escapa (un '&' o '<' en un nombre abortaría el PDF)."""
+        texto = str(valor)
+        return self._p(escapar_xml(texto[:largo] if largo else texto))
 
     def generar(self, ruta_pdf):
         elementos = []
@@ -209,16 +215,16 @@ class GeneradorActaErrores:
                 (primera['Diff_IVA'] == True, "Diferencia en IVA"),  # noqa: E712
                 (primera['Diff_NIT'] == True, "NIT no coincide"),  # noqa: E712
             ) if cond]
-            elementos.append(self._p(f"<b>Num.Ext: {num_ext}</b> - <i>Errores: {', '.join(errores)}</i>"))
+            elementos.append(self._p(f"<b>Num.Ext: {escapar_xml(str(num_ext))}</b> - <i>Errores: {', '.join(errores)}</i>"))
 
             datos = [["Origen", "NIT Emisor", "Tercero", "Base", "IVA", "Tipo Doc"]]
             for _, f in grupo.iterrows():
                 datos.append([
                     self._p(_origen(f['Prioridad_Fila'], con_devol=True)),
-                    self._p(nit_texto(f['NIT Emisor'])),
-                    self._p(str(f['Nombre Emisor'])[:25]),
+                    self._dato(nit_texto(f['NIT Emisor'])),
+                    self._dato(f['Nombre Emisor'], 25),
                     _moneda(f['BASE']), _moneda(f['IVA']),
-                    self._p(f['Tipo de documento']),
+                    self._dato(f['Tipo de documento']),
                 ])
             tabla = Table(datos, colWidths=[50, 70, 160, 80, 80, 70])
             tabla.setStyle(TableStyle(ESTILO_BASE_TABLA + [
@@ -242,7 +248,7 @@ class GeneradorActaErrores:
         for _, f in df.sort_values(by=['Prioridad_Fila', 'Num.Ext']).iterrows():
             datos.append([
                 _origen(f['Prioridad_Fila']), str(f['Num.Ext']), nit_texto(f['NIT Emisor']),
-                self._p(str(f['Nombre Emisor'])[:30]), _moneda(f['BASE']), self._p(f['Novedad']),
+                self._dato(f['Nombre Emisor'], 30), _moneda(f['BASE']), self._dato(f['Novedad']),
             ])
         tabla = Table(datos, colWidths=[50, 70, 70, 140, 70, 110], repeatRows=1)
         tabla.setStyle(TableStyle(ESTILO_BASE_TABLA + [('ALIGN', (4, 1), (4, -1), 'RIGHT'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
@@ -270,7 +276,7 @@ class GeneradorActaErrores:
         for _, f in df.sort_values(by=['Novedad', 'Prioridad_Fila']).iterrows():
             datos.append([
                 _origen(f['Prioridad_Fila']), str(f['Num.Ext_Original']),
-                self._p(str(f['Nombre Emisor'])[:35]), self._p(f['Novedad']),
+                self._dato(f['Nombre Emisor'], 35), self._dato(f['Novedad']),
             ])
         tabla = Table(datos, colWidths=[50, 100, 170, 190], repeatRows=1)
         tabla.setStyle(TableStyle(ESTILO_BASE_TABLA + [('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))

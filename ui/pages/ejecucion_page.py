@@ -75,7 +75,7 @@ class EjecucionPage(Pagina):
                 raise ErrorUsuario(f"La hoja '{valor}' indicada para '{SHEET_LABELS[clave]}' no existe.")
 
     def _on_ejecutar(self):
-        if self.ocupada:
+        if not self.puede_iniciar():
             return
         config = self.app.paginas["config"]
         filtro = config.filtro_grupo.get()

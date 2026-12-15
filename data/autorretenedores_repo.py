@@ -1,11 +1,12 @@
 import json
-import os
-from datetime import date, datetime
+from datetime import datetime
 
 import pandas as pd
 
-from core.config import ARCHIVO_AUTORRETENEDORES, CARPETA_AUTORRETENEDORES, PORTABLE
+from core.config import ARCHIVO_AUTORRETENEDORES, BASE_DIR, CARPETA_AUTORRETENEDORES, PORTABLE
 from core.errors import logger
+from shared.archivos import ArchivoOcupadoError, bloqueo, guardar_json_atomico
+from shared.fechas import es_futura, leer_fecha
 
 COL_NIT = "NIT"
 PREFIJO_NOMBRE = "NOMBRE O RAZON SOCIAL"
@@ -14,7 +15,6 @@ COL_RESOLUCION = "NUMERO DE RESOLUCION"
 COL_FECHA = "FECHA DE RESOLUCION"
 COL_COMENTARIO = "COMENT/COMENTARIO"
 CLAVES_LEGADO = ("nit", "Nit", "nombre", "NOMBRE", "comentario", "COMENTARIO")
-FORMATOS_FECHA = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y")
 
 
 def _texto(valor):
@@ -45,15 +45,12 @@ def _normalizar_fecha(valor):
     s = _texto(valor).split(" ")[0]
     if not s:
         return ""
-    for fmt in FORMATOS_FECHA:
-        try:
-            fecha = datetime.strptime(s, fmt).date()
-        except ValueError:
-            continue
-        if fecha > date.today():
-            raise ValueError("La fecha de resolución no puede ser posterior a hoy.")
-        return fecha.isoformat()
-    raise ValueError("La fecha de resolución debe tener el formato AAAA-MM-DD o DD/MM/AAAA.")
+    fecha = leer_fecha(s)
+    if fecha is None:
+        raise ValueError("La fecha de resolución debe tener el formato AAAA-MM-DD o DD/MM/AAAA.")
+    if es_futura(fecha):
+        raise ValueError("La fecha de resolución no puede ser posterior a hoy.")
+    return fecha.isoformat()
 
 
 class GestorAutorretenedores:
@@ -61,7 +58,8 @@ class GestorAutorretenedores:
 
     CARPETA_DATOS = CARPETA_AUTORRETENEDORES
     ARCHIVO_DATOS = CARPETA_DATOS / ARCHIVO_AUTORRETENEDORES
-    DATOS_PREDETERMINADOS = []
+    # Última versión leída del servidor: se usa en la conciliación si la red no está disponible
+    COPIA_LOCAL = BASE_DIR / "autorretenedores_copia.json"
     COMENTARIO_DEFECTO = "AUTORRETENEDORES"
 
     # ------------------------------------------------------------ archivo
@@ -83,26 +81,43 @@ class GestorAutorretenedores:
 
     @classmethod
     def _escribir(cls, datos):
-        temporal = cls.ARCHIVO_DATOS.with_suffix(".tmp")
         try:
-            with open(temporal, "w", encoding="utf-8") as f:
-                json.dump(datos, f, indent=4, ensure_ascii=False)
-            os.replace(temporal, cls.ARCHIVO_DATOS)
+            guardar_json_atomico(cls.ARCHIVO_DATOS, datos, indent=4)
+        except ArchivoOcupadoError:
+            raise
         except PermissionError:
             raise PermissionError(f"No tienes permisos para escribir en:\n{cls.ARCHIVO_DATOS}")
+
+    @staticmethod
+    def _leer(ruta):
+        with open(ruta, "r", encoding="utf-8") as f:
+            datos = json.load(f)
+        if not isinstance(datos, list) or not all(isinstance(d, dict) for d in datos):
+            raise ValueError(f"El archivo '{ruta.name}' no tiene el formato esperado (una lista de registros).")
+        return datos
 
     @classmethod
     def _cargar_datos(cls):
         cls._asegurar_carpeta()
         if not cls.ARCHIVO_DATOS.exists():
-            cls._escribir(cls.DATOS_PREDETERMINADOS)
+            cls._escribir([])
         try:
-            with open(cls.ARCHIVO_DATOS, "r", encoding="utf-8") as f:
-                return json.load(f)
+            return cls._leer(cls.ARCHIVO_DATOS)
         except json.JSONDecodeError as e:
             raise ValueError(f"El archivo '{cls.ARCHIVO_DATOS.name}' está corrupto o mal formado:\n{e}")
         except PermissionError:
             raise PermissionError(f"No tienes permisos para leer:\n{cls.ARCHIVO_DATOS}")
+
+    @classmethod
+    def _modificar(cls, cambio):
+        """Leer, modificar y guardar con bloqueo: dos usuarios que editan a la vez no se pisan los cambios.
+        cambio(datos) -> (resultado, datos nuevos o None si no hay que guardar)."""
+        cls._asegurar_carpeta()
+        with bloqueo(cls.ARCHIVO_DATOS):
+            resultado, nuevos = cambio(cls._cargar_datos())
+            if nuevos is not None:
+                cls._guardar_datos(nuevos)
+        return resultado
 
     @classmethod
     def _guardar_datos(cls, datos):
@@ -208,40 +223,41 @@ class GestorAutorretenedores:
     @classmethod
     def agregar(cls, registro):
         r = cls._validar(registro)
-        datos = cls._cargar_datos()
-        if cls._indice(datos, r["nit"]) is not None:
-            raise ValueError(f"El NIT '{r['nit']}' ya se encuentra registrado.")
-        datos.append(cls._a_json(r, cls.columna_nombre(datos)))
-        cls._guardar_datos(datos)
-        return r
+
+        def cambio(datos):
+            if cls._indice(datos, r["nit"]) is not None:
+                raise ValueError(f"El NIT '{r['nit']}' ya se encuentra registrado.")
+            return r, datos + [cls._a_json(r, cls.columna_nombre(datos))]
+        return cls._modificar(cambio)
 
     @classmethod
     def actualizar(cls, nit_original, registro):
         r = cls._validar(registro)
-        datos = cls._cargar_datos()
-        i = cls._indice(datos, nit_original)
-        if i is None:
-            raise ValueError(f"El NIT '{nit_original}' ya no existe en el listado. Recarga la vista.")
-        j = cls._indice(datos, r["nit"])
-        if j is not None and j != i:
-            raise ValueError(f"El NIT '{r['nit']}' ya se encuentra registrado.")
-        col_nombre = cls.columna_nombre(datos)
-        extras = {k: v for k, v in cls._canonico(datos[i], col_nombre).items()
-                  if k not in (COL_NIT, col_nombre, COL_RESOLUCION, COL_FECHA, COL_COMENTARIO)}
-        datos[i] = {**cls._a_json(r, col_nombre), **extras}
-        cls._guardar_datos(datos)
-        return r
+
+        def cambio(datos):
+            i = cls._indice(datos, nit_original)
+            if i is None:
+                raise ValueError(f"El NIT '{nit_original}' ya no existe en el listado. Recarga la vista.")
+            j = cls._indice(datos, r["nit"])
+            if j is not None and j != i:
+                raise ValueError(f"El NIT '{r['nit']}' ya se encuentra registrado.")
+            col_nombre = cls.columna_nombre(datos)
+            extras = {k: v for k, v in cls._canonico(datos[i], col_nombre).items()
+                      if k not in (COL_NIT, col_nombre, COL_RESOLUCION, COL_FECHA, COL_COMENTARIO)}
+            datos[i] = {**cls._a_json(r, col_nombre), **extras}
+            return r, datos
+        return cls._modificar(cambio)
 
     @classmethod
     def eliminar(cls, nits):
         claves = {_clave_nit(n) for n in ([nits] if isinstance(nits, (str, int)) else nits)}
-        datos = cls._cargar_datos()
-        col_nombre = cls.columna_nombre(datos)
-        nuevos = [d for d in datos if _clave_nit(cls._desde_json(d, col_nombre)["nit"]) not in claves]
-        eliminados = len(datos) - len(nuevos)
-        if eliminados:
-            cls._guardar_datos(nuevos)
-        return eliminados
+
+        def cambio(datos):
+            col_nombre = cls.columna_nombre(datos)
+            nuevos = [d for d in datos if _clave_nit(cls._desde_json(d, col_nombre)["nit"]) not in claves]
+            eliminados = len(datos) - len(nuevos)
+            return eliminados, (nuevos if eliminados else None)
+        return cls._modificar(cambio)
 
     @classmethod
     def exportar_excel(cls, ruta_salida):
@@ -259,18 +275,41 @@ class GestorAutorretenedores:
                     return str(d[k]).strip()
             return ''
 
+        datos, origen = cls._datos_para_conciliar()
+        registros = [
+            {
+                'NIT': _valor(d, 'nit', 'NIT', 'Nit'),
+                'COMENTARIO': _valor(d, 'COMENT/COMENTARIO', 'comentario', 'COMENTARIO', 'nombre', 'NOMBRE'),
+            }
+            for d in datos
+        ]
+        df = pd.DataFrame(registros, columns=['NIT', 'COMENTARIO'])
+        df.attrs['origen'] = origen
+        return df
+
+    @classmethod
+    def _datos_para_conciliar(cls):
+        """(registros, origen). Del servidor, guardando una copia local; si no se puede leer, de esa copia; si
+        tampoco, vacío. 'origen' describe de dónde salió para avisarlo en la consola ('' si es el servidor)."""
         try:
-            registros = [
-                {
-                    'NIT': _valor(d, 'nit', 'NIT', 'Nit'),
-                    'COMENTARIO': _valor(d, 'COMENT/COMENTARIO', 'comentario', 'COMENTARIO', 'nombre', 'NOMBRE'),
-                }
-                for d in cls._cargar_datos()
-            ]
+            datos = cls._cargar_datos()
         except Exception as e:
             logger.warning(f"No se pudo cargar el listado de autorretenedores desde JSON: {e}")
-            registros = []
-        return pd.DataFrame(registros, columns=['NIT', 'COMENTARIO'])
+        else:
+            if not PORTABLE:
+                try:
+                    guardar_json_atomico(cls.COPIA_LOCAL, datos, indent=None)
+                except OSError as e:
+                    logger.warning(f"No se pudo actualizar la copia local de autorretenedores: {e}")
+            return datos, ''
+        try:
+            datos = cls._leer(cls.COPIA_LOCAL)
+            fecha = datetime.fromtimestamp(cls.COPIA_LOCAL.stat().st_mtime).strftime('%d/%m/%Y %H:%M')
+            return datos, f"copia local del {fecha}"
+        except (OSError, ValueError) as e:
+            logger.warning(f"Tampoco se pudo leer la copia local de autorretenedores: {e}")
+            return [], 'sin listado'
+
 
     @classmethod
     def ruta_archivo(cls):

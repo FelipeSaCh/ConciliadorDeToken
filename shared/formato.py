@@ -29,4 +29,8 @@ def texto_celda(valor):
 
 
 def nit_texto(valor):
-    return str(valor).replace('.0', '')
+    """NIT para mostrar: sin el '.0' final que deja Excel. Solo el final: '900.050.123' se conserva."""
+    if pd.isna(valor):
+        return ""
+    texto = str(valor).strip()
+    return texto[:-2] if texto.endswith('.0') and texto[:-2].isdigit() else texto

@@ -185,11 +185,12 @@ class ConciliadorApp(tk.Tk):
             self.paginas["preview"].on_archivo_cargado(self.hojas_disponibles)
 
     # ------------------------------------------------------------- archivo
-    def _ocupada(self):
+    def ocupada(self):
+        """Hay un proceso en curso en alguna página (todas escriben el mismo archivo)."""
         return any(p.ocupada for p in self.paginas.values())
 
     def _on_actualizar(self):
-        if self._ocupada():
+        if self.ocupada():
             messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual antes de actualizar.")
             return
         if PORTABLE:
@@ -199,12 +200,20 @@ class ConciliadorApp(tk.Tk):
         actualizador.verificar(self, True, self._cerrar)
 
     def _cerrar(self):
+        if self.ocupada() and not messagebox.askyesno(
+                "Proceso en curso", "Hay un proceso escribiendo el archivo. Si cierras ahora se cancela y el archivo "
+                "queda como estaba antes de iniciarlo.\n\n¿Cerrar de todas formas?"):
+            return
         logger.info("Cerrando aplicación")
         self.destroy()
+
     def _on_abrir_archivo(self):
         ruta = filedialog.askopenfilename(title="Selecciona el archivo de Excel",
                                           filetypes=[("Archivos de Excel", "*.xlsx *.xlsm")])
         if not ruta:
+            return
+        if self.ocupada():
+            messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual antes de abrir otro archivo.")
             return
         try:
             hojas = hojas_de(ruta)
@@ -220,7 +229,7 @@ class ConciliadorApp(tk.Tk):
         self.set_estado(f"Archivo cargado: {Path(ruta).name} ({len(hojas)} hojas)")
 
     def _on_liberar_archivo(self):
-        if any(p.ocupada for p in self.paginas.values()):
+        if self.ocupada():
             messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual antes de liberar el archivo.")
             return
         self.file_path.set("")

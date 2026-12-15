@@ -12,7 +12,6 @@ from shared.texto import MESES_ES, nombre_archivo_seguro, normalizar_ascii
 from shared.excel_io import guardar_libro_openpyxl
 from shared.totales import quitar_fila_totales
 
-TIPOS_DOC_VALIDOS = {"Factura electrónica", "Nota credito", "Nota debito"}
 GRUPOS_VALIDOS = {"Emitido", "Recibido"}
 NOMBRES_CONCEPTOS = {"Emitido": "IVA GENERADO", "Recibido": "IVA DESCONTABLE"}
 
@@ -21,7 +20,12 @@ COLUMNA_TIPO_DOC = "Tipo de documento"
 COLUMNA_IVA = "IVA"
 HOJA_INFORME_IVA = "Informe IVA"
 
-TIPOS_DOC_POR_DEFECTO_NORM = {normalizar_ascii(t) for t in TIPOS_DOC_VALIDOS}
+
+def es_tipo_por_defecto(tipo_doc):
+    """Factura electrónica, nota crédito o nota débito, se escriban como se escriban en el Token ('Nota credito',
+    'Nota de crédito electrónica', 'Factura electrónica de venta'...)."""
+    t = normalizar_ascii(tipo_doc)
+    return t.startswith("factura electronica") or (t.startswith("nota") and ("credito" in t or "debito" in t))
 
 
 def es_nota_credito(tipo_doc):
@@ -64,7 +68,7 @@ class GeneradorInformeIVA(Reportador):
         })
         if not tipos:
             raise ErrorUsuario("No se encontraron tipos de documento en la hoja seleccionada.")
-        return tipos, [t for t in tipos if normalizar_ascii(t) in TIPOS_DOC_POR_DEFECTO_NORM]
+        return tipos, [t for t in tipos if es_tipo_por_defecto(t)]
 
     def generar(self):
         self._reportar(f"Leyendo hoja de token: {self.hoja_token}")
@@ -78,7 +82,7 @@ class GeneradorInformeIVA(Reportador):
         df[COLUMNA_TIPO_DOC] = df[COLUMNA_TIPO_DOC].astype(str).str.strip()
         df[COLUMNA_IVA] = a_numero(df[COLUMNA_IVA])
 
-        tipos_incluidos = self.tipos_documento or TIPOS_DOC_VALIDOS
+        tipos_incluidos = self.tipos_documento or {t for t in df[COLUMNA_TIPO_DOC].unique() if es_tipo_por_defecto(t)}
         self._reportar(f"Tipos de documento incluidos: {', '.join(sorted(tipos_incluidos))}")
 
         filtro = df[COLUMNA_TIPO_DOC].isin(tipos_incluidos) & df[COLUMNA_GRUPO].isin(GRUPOS_VALIDOS)

@@ -60,7 +60,7 @@ class IvaPage(Pagina):
         self._botones_pdf("disabled")
 
     def _on_generar(self):
-        if self.ocupada or not self.app.requiere_archivo():
+        if not self.app.requiere_archivo() or not self.puede_iniciar():
             return
         hoja = self.hoja_var.get().strip()
         if not hoja:
@@ -103,7 +103,7 @@ class IvaPage(Pagina):
         self._fin_generacion()
         self._exportando = False
         self.lbl_estado.configure(text=f"Error: {mensaje}")
-        (messagebox.showerror if es_sistema else messagebox.showwarning)("Error", mensaje)
+        self.mostrar_error(mensaje, es_sistema)
 
     def _informe_listo(self):
         if self.generador and self.generador.df_filtrado is not None:
@@ -136,7 +136,7 @@ class IvaPage(Pagina):
         self._exportando = False
         self.btn_pdf.configure(state="normal")
         self.lbl_estado.configure(text=f"Error: {mensaje}")
-        (messagebox.showerror if es_sistema else messagebox.showwarning)("Error", mensaje)
+        self.mostrar_error(mensaje, es_sistema)
 
     def _on_vista_previa(self):
         if not self._informe_listo():

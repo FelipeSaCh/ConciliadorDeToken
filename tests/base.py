@@ -1,5 +1,7 @@
 """Base común de las pruebas: ruta del proyecto y parámetros de fábrica (no lee la carpeta de red ni la copia local)."""
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +12,7 @@ if str(RAIZ) not in sys.path:
 
 from core.config import ASSETS_DIR  # noqa: E402
 from data import parametros_repo, tabla_retenciones_repo  # noqa: E402
+from shared import excel_io  # noqa: E402
 
 
 class PruebaBase(unittest.TestCase):
@@ -22,5 +25,11 @@ class PruebaBase(unittest.TestCase):
             self.addCleanup(parche.stop)
         parche = mock.patch.object(tabla_retenciones_repo, "cargar",
                                    side_effect=lambda: tabla_retenciones_repo._desde_excel(ASSETS_DIR / "TABLA_DE_RETENCIONES.xlsx"))
+        parche.start()
+        self.addCleanup(parche.stop)
+        # Las copias de respaldo del libro van a una carpeta temporal, no a la del usuario
+        self.carpeta_respaldos = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.carpeta_respaldos, True)
+        parche = mock.patch.object(excel_io, "CARPETA_RESPALDOS", self.carpeta_respaldos)
         parche.start()
         self.addCleanup(parche.stop)

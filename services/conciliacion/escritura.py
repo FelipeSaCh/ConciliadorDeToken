@@ -207,6 +207,15 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
             'tipo': str(valores[col_tipo - 1]).strip().upper() if col_tipo else '',
             'tercero': str(valores[col_tercero - 1]).strip().upper(),
         })
+    if idx != len(registros):
+        # Los resultados se asignan por posición: si la lectura y la hoja no tienen los mismos comprobantes, cada alerta
+        # caería en la fila de otro comprobante. Se detiene antes de guardar (el archivo queda como estaba).
+        raise ErrorUsuario(
+            f"No se pudieron alinear los resultados con la hoja '{nombre_hoja}': la conciliación leyó {len(registros)} "
+            f"comprobante(s) y la hoja tiene {idx} fila(s) con datos bajo el encabezado (fila {header_row}).\n"
+            "Revise si hay títulos con la palabra DETALLE encima del encabezado, o notas o subtotales debajo de la "
+            "tabla. No se escribieron los resultados de la conciliación."
+        )
     filas.sort(key=_clave_orden_auditoria)
 
     idx_insert = col_tercero + 1
@@ -217,6 +226,9 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
         celda.value = titulo
         celda.fill = _fill(color)
 
+    # Columnas de cuentas (encabezado que empieza por dígito): montos. Se decide una vez por columna, no por celda.
+    es_monto = {c: bool(re.match(r'\d', str(ws.cell(row=header_row, column=c + n_iny).value or '')))
+                for c in range(idx_insert, max_col + 1)}
     for i, fila in enumerate(filas):
         r = header_row + 1 + i
         orig = fila['original_values']
@@ -232,8 +244,7 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
         for c in range(idx_insert, len(orig) + 1):
             celda = ws.cell(row=r, column=c + n_iny)
             celda.value = orig[c - 1]
-            if isinstance(celda.value, (int, float)) and celda.number_format == 'General' \
-                    and re.match(r'\d', str(ws.cell(row=header_row, column=c + n_iny).value or '')):
+            if es_monto[c] and isinstance(celda.value, (int, float)) and celda.number_format == 'General':
                 celda.number_format = FORMATO_MONTO
 
     max_col = ws.max_column
@@ -365,6 +376,9 @@ def _escribir_totales(ws, fila, totales, ci):
             c.font = FONT_NEGRITA
 
 
+FILAS_BLOQUE_TOTALES = 5  # filas en blanco entre conciliados y no conciliados; los totales van en la tercera
+
+
 def _insertar_separadores_y_totales(ws, df, res):
     """Separa grupos de conciliados (emisor/prefijo) y agrega el bloque de totales antes de los no conciliados."""
     inc = res.incompletas
@@ -377,22 +391,44 @@ def _insertar_separadores_y_totales(ws, df, res):
         for col in ('BASE', 'IVA', 'BASE_2')
     }
 
-    frontera = False
-    for r in range(len(df) + 1, 2, -1):
+    # Filas en blanco a insertar ANTES de cada fila de datos (fila de Excel original): 5 en la frontera entre conciliados
+    # y no conciliados (bloque de totales) y 1 entre grupos de emisor/prefijo de los conciliados.
+    insertar = {}
+    for r in range(3, len(df) + 2):
         cur, prev = r - 2, r - 3
         if inc[cur] and not inc[prev]:
-            ws.insert_rows(r, amount=5)
-            frontera = True
-            _escribir_totales(ws, r + 2, totales, ci)
-        elif not inc[cur] and not inc[prev]:
-            if (res.nombre_emisor_group[cur] != res.nombre_emisor_group[prev]
-                    or res.prefix_doc_group[cur] != res.prefix_doc_group[prev]):
-                ws.insert_rows(r, amount=1)
+            insertar[r] = FILAS_BLOQUE_TOTALES
+        elif not inc[cur] and not inc[prev] and (res.nombre_emisor_group[cur] != res.nombre_emisor_group[prev]
+                                                 or res.prefix_doc_group[cur] != res.prefix_doc_group[prev]):
+            insertar[r] = 1
+    _insertar_filas(ws, insertar)
 
-    if not frontera and not all(inc):
-        fin = ws.max_row + 1
-        ws.insert_rows(fin, amount=5)
-        _escribir_totales(ws, fin + 2, totales, ci)
+    corridas = 0  # filas insertadas por encima: la posición final de la fila original r es r + corridas
+    for r in sorted(insertar):
+        if insertar[r] == FILAS_BLOQUE_TOTALES:
+            _escribir_totales(ws, r + corridas + 2, totales, ci)
+        corridas += insertar[r]
+
+    if FILAS_BLOQUE_TOTALES not in insertar.values() and not all(inc):
+        _escribir_totales(ws, ws.max_row + 3, totales, ci)
+
+
+def _insertar_filas(ws, insertar):
+    """Inserta {fila: cantidad} filas en blanco antes de cada fila indicada (filas de la hoja antes de insertar).
+
+    Equivale a llamar ws.insert_rows en cada posición de abajo hacia arriba, pero mueve cada fila una sola vez: cada
+    insert_rows mueve todas las celdas de debajo, así que en un ciclo el costo crece con el cuadrado de las filas."""
+    if not insertar:
+        return
+    posiciones = sorted(insertar)
+    ultima, max_col = ws.max_row, ws.max_column
+    letra = get_column_letter(max_col)
+    total = sum(insertar.values())
+    for r in range(ultima, posiciones[0] - 1, -1):  # de abajo hacia arriba: el destino siempre está libre
+        while posiciones and posiciones[-1] > r:
+            total -= insertar[posiciones.pop()]
+        if total:
+            ws.move_range(f"A{r}:{letra}{r}", rows=total)
 
 
 def _ajustar_anchos(ws, df):

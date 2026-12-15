@@ -2,9 +2,8 @@
 
 Se guardan en la carpeta compartida; si no está disponible se usa la copia local y, en último caso, config.py.
 """
-import json
 import re
-from datetime import date, datetime
+from datetime import date
 
 from core.config import (
     ARCHIVO_CATEGORIAS, ARCHIVO_CATEGORIAS_LOCAL, ARCHIVO_CONCEPTOS, ARCHIVO_CONCEPTOS_LOCAL, ARCHIVO_PARAMETROS,
@@ -12,9 +11,8 @@ from core.config import (
     CONCEPTO_RETENCION_POR_CUENTA, CONCEPTOS_BASE_MINIMA, ETIQUETAS_CONCEPTOS, REGLAS_CATEGORIAS_PUC, UVT_POR_ANIO,
 )
 from core.errors import logger
-
-FORMATOS_FECHA = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y")
-
+from data.almacen import guardar_json, leer_json
+from shared.fechas import leer_fecha
 
 def por_defecto():
     return {
@@ -42,26 +40,20 @@ def _desde_json(datos):
     return {"uvt": uvt, "bases": sorted(bases, key=lambda b: b[0])}
 
 
+RUTAS_PARAMETROS = (ARCHIVO_PARAMETROS, ARCHIVO_PARAMETROS_LOCAL)
+RUTAS_CATEGORIAS = (ARCHIVO_CATEGORIAS, ARCHIVO_CATEGORIAS_LOCAL)
+RUTAS_CONCEPTOS = (ARCHIVO_CONCEPTOS, ARCHIVO_CONCEPTOS_LOCAL)
+
+
 def cargar():
-    for ruta in (ARCHIVO_PARAMETROS, ARCHIVO_PARAMETROS_LOCAL):
-        try:
-            with open(ruta, "r", encoding="utf-8") as f:
-                return _desde_json(json.load(f))
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            logger.warning(f"No se pudieron leer los parámetros tributarios de {ruta}: {e}")
-    return por_defecto()
+    return leer_json(RUTAS_PARAMETROS, _desde_json, "los parámetros tributarios") or por_defecto()
 
 
 def normalizar_fecha(valor):
-    texto = str(valor).strip()
-    for fmt in FORMATOS_FECHA:
-        try:
-            return datetime.strptime(texto, fmt).date().isoformat()
-        except ValueError:
-            continue
-    raise ValueError(f"Fecha inválida: '{texto}'. Usa AAAA-MM-DD o DD/MM/AAAA.")
+    fecha = leer_fecha(valor)
+    if fecha is None:
+        raise ValueError(f"Fecha inválida: '{str(valor).strip()}'. Usa AAAA-MM-DD o DD/MM/AAAA.")
+    return fecha.isoformat()
 
 
 def validar(uvt, bases):
@@ -91,26 +83,47 @@ def validar(uvt, bases):
 
 
 def guardar(datos):
-    """Guarda en la carpeta compartida; si falla, localmente. Devuelve la ruta usada."""
+    """Guarda en la carpeta compartida y en la copia local. Devuelve la ruta principal usada."""
     contenido = {
         "uvt": {str(a): v for a, v in sorted(datos["uvt"].items())},
         "bases": [{"desde": d, **b} for d, b in datos["bases"]],
     }
-    for ruta in (ARCHIVO_PARAMETROS, ARCHIVO_PARAMETROS_LOCAL):
-        try:
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-            temporal = ruta.with_suffix(".tmp")
-            with open(temporal, "w", encoding="utf-8") as f:
-                json.dump(contenido, f, indent=2, ensure_ascii=False)
-            temporal.replace(ruta)
-            return ruta
-        except OSError as e:
-            logger.warning(f"No se pudieron guardar los parámetros en {ruta}: {e}")
-    raise OSError("No se pudieron guardar los parámetros tributarios en ninguna ubicación.")
+    return guardar_json(RUTAS_PARAMETROS, contenido, "los parámetros tributarios")
+
+
+def anio_uvt(datos, anio):
+    """Año cuya UVT se aplica: el pedido; si no está cargado, el más cercano anterior (o el primero, si es anterior a
+    todos). Nunca un año posterior: la UVT crece cada año y usar una futura subestimaría las retenciones."""
+    anios = sorted(datos["uvt"])
+    if anio in datos["uvt"]:
+        return anio
+    anteriores = [a for a in anios if a < anio]
+    return anteriores[-1] if anteriores else anios[0]
 
 
 def uvt_vigente(datos, anio):
-    return datos["uvt"].get(anio, datos["uvt"][max(datos["uvt"])])
+    return datos["uvt"][anio_uvt(datos, anio)]
+
+
+def bases_vigentes(datos, fecha_iso):
+    """{concepto: UVT} de la vigencia de bases mínimas que rige en la fecha 'AAAA-MM-DD'."""
+    bases = datos["bases"]
+    return next((b for desde, b in reversed(bases) if fecha_iso >= desde), bases[0][1])
+
+
+def uvt_en_fecha(datos, uvt_tabla, concepto, fecha_iso, referencia_iso):
+    """UVT de base mínima de una fila de la tabla de retenciones ajustada a la vigencia de la fecha del comprobante.
+
+    La tabla trae la base de la norma vigente en 'referencia_iso' (hoy). Si esa base coincide con la de un concepto de
+    las vigencias (el suyo primero; si no, cualquiera con el mismo valor: transporte terrestre 10 UVT = compras),
+    se toma la de ese concepto en la fecha del comprobante (p. ej. compras 27 UVT antes del Dcto. 572/2025).
+    Una base que no corresponde a ninguna vigencia (0, loterías, vivienda) se usa tal cual."""
+    if not uvt_tabla:
+        return 0.0
+    actuales, en_fecha = bases_vigentes(datos, referencia_iso), bases_vigentes(datos, fecha_iso)
+    candidatos = [concepto] + [c for c in actuales if c != concepto]
+    equivalente = next((c for c in candidatos if c in actuales and abs(actuales[c] - uvt_tabla) < 1e-9), None)
+    return float(en_fecha.get(equivalente, uvt_tabla)) if equivalente else float(uvt_tabla)
 
 
 # ---------------------------------------------------------------- reglas de categorías de cuentas
@@ -120,21 +133,17 @@ def reglas_por_defecto():
             for cat in CATEGORY_COLORS}
 
 
-def cargar_reglas():
+def _reglas_desde_json(datos):
+    """Reglas de fábrica con las categorías guardadas encima (se arma de cero: un archivo a medio leer no deja mezcla)."""
     reglas = reglas_por_defecto()
-    for ruta in (ARCHIVO_CATEGORIAS, ARCHIVO_CATEGORIAS_LOCAL):
-        try:
-            with open(ruta, "r", encoding="utf-8") as f:
-                datos = json.load(f)
-            for cat in reglas:
-                if cat in datos:
-                    reglas[cat] = {k: [str(p) for p in datos[cat].get(k, [])] for k in ("incluir", "excluir")}
-            return reglas
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError, AttributeError, TypeError) as e:
-            logger.warning(f"No se pudieron leer las categorías de cuentas de {ruta}: {e}")
+    for cat in reglas:
+        if cat in datos:
+            reglas[cat] = {k: [str(p) for p in datos[cat].get(k, [])] for k in ("incluir", "excluir")}
     return reglas
+
+
+def cargar_reglas():
+    return leer_json(RUTAS_CATEGORIAS, _reglas_desde_json, "las categorías de cuentas") or reglas_por_defecto()
 
 
 def validar_reglas(reglas):
@@ -153,17 +162,7 @@ def validar_reglas(reglas):
 
 
 def guardar_reglas(reglas):
-    for ruta in (ARCHIVO_CATEGORIAS, ARCHIVO_CATEGORIAS_LOCAL):
-        try:
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-            temporal = ruta.with_suffix(".tmp")
-            with open(temporal, "w", encoding="utf-8") as f:
-                json.dump(reglas, f, indent=2, ensure_ascii=False)
-            temporal.replace(ruta)
-            return ruta
-        except OSError as e:
-            logger.warning(f"No se pudieron guardar las categorías en {ruta}: {e}")
-    raise OSError("No se pudieron guardar las categorías de cuentas en ninguna ubicación.")
+    return guardar_json(RUTAS_CATEGORIAS, reglas, "las categorías de cuentas")
 
 
 # ---------------------------------------------------------------- cuentas por concepto de base mínima
@@ -171,17 +170,12 @@ def conceptos_por_defecto():
     return {"gasto": dict(CONCEPTO_RETENCION_POR_CUENTA), "retencion": dict(CONCEPTO_POR_CUENTA_RETENCION)}
 
 
+def _conceptos_desde_json(datos):
+    return {k: {str(p): str(c) for p, c in datos.get(k, {}).items()} for k in ("gasto", "retencion")}
+
+
 def cargar_conceptos():
-    for ruta in (ARCHIVO_CONCEPTOS, ARCHIVO_CONCEPTOS_LOCAL):
-        try:
-            with open(ruta, "r", encoding="utf-8") as f:
-                datos = json.load(f)
-            return {k: {str(p): str(c) for p, c in datos.get(k, {}).items()} for k in ("gasto", "retencion")}
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError, AttributeError, TypeError) as e:
-            logger.warning(f"No se pudieron leer los conceptos de retención de {ruta}: {e}")
-    return conceptos_por_defecto()
+    return leer_json(RUTAS_CONCEPTOS, _conceptos_desde_json, "los conceptos de retención") or conceptos_por_defecto()
 
 
 def validar_conceptos(conceptos):
@@ -202,17 +196,7 @@ def validar_conceptos(conceptos):
 
 
 def guardar_conceptos(conceptos):
-    for ruta in (ARCHIVO_CONCEPTOS, ARCHIVO_CONCEPTOS_LOCAL):
-        try:
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-            temporal = ruta.with_suffix(".tmp")
-            with open(temporal, "w", encoding="utf-8") as f:
-                json.dump(conceptos, f, indent=2, ensure_ascii=False)
-            temporal.replace(ruta)
-            return ruta
-        except OSError as e:
-            logger.warning(f"No se pudieron guardar los conceptos en {ruta}: {e}")
-    raise OSError("No se pudieron guardar los conceptos de retención en ninguna ubicación.")
+    return guardar_json(RUTAS_CONCEPTOS, conceptos, "los conceptos de retención")
 
 
 def concepto_de(codigo, mapa, defecto):

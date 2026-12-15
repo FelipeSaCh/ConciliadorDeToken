@@ -105,7 +105,7 @@ class MovimientosPage(Pagina):
         self.lista.actualizar_scrollregion()
 
     def _on_pivotar(self):
-        if self.ocupada or not self.app.requiere_archivo():
+        if not self.app.requiere_archivo() or not self.puede_iniciar():
             return
         hoja = self.hoja_var.get().strip()
         if not hoja:

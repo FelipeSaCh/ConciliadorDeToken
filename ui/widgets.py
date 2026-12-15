@@ -127,16 +127,6 @@ class PaginaDesplazable(tk.Frame):
             _desplazar(self.canvas, event)
 
 
-class ScrollableTab(_CanvasDesplazable):
-    def __init__(self, parent, **kwargs):
-        super().__init__(parent, PALETTE["bg"], "TFrame", **kwargs)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scrollbar.pack(side="right", fill="y")
-
-    def _cede_a(self, widget):
-        return isinstance(widget, ScrollableChecklist)
-
-
 class ScrollableChecklist(_CanvasDesplazable):
     def __init__(self, parent, height=300, **kwargs):
         super().__init__(parent, PALETTE["surface"], "Card.TFrame", height=height, **kwargs)

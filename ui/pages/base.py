@@ -1,4 +1,4 @@
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 
 class Pagina(ttk.Frame):
@@ -21,6 +21,20 @@ class Pagina(ttk.Frame):
 
     def construir(self):
         raise NotImplementedError
+
+    @staticmethod
+    def mostrar_error(mensaje, es_sistema, titulo="Error"):
+        """Error del sistema (fallo inesperado) en rojo; error del usuario (dato o archivo a corregir) como aviso."""
+        (messagebox.showerror if es_sistema else messagebox.showwarning)(titulo, mensaje)
+
+    def puede_iniciar(self):
+        """False (con aviso) si esta u otra página ya tiene un proceso en curso. Todos los procesos escriben el mismo
+        archivo: dos a la vez se pisarían los cambios (gana el último que guarda)."""
+        if self.app.ocupada():
+            messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual: dos procesos sobre el "
+                                   "mismo archivo se pisarían los cambios.")
+            return False
+        return True
 
     def on_archivo_cargado(self, hojas):
         pass

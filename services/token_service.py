@@ -25,7 +25,7 @@ DESCRIPCION_CALCULADAS = {
     "CONCEPTO": "TIPO + DETALLE de la hoja Contabilidad para el NIT del tercero (Emitido: NIT Receptor; Recibido: "
                 "NIT Emisor). 'CONCEPTO NO CREADO' si el NIT no está en Contabilidad.",
     "TERCERO": "CREADO si el NIT del tercero está en la hoja Terceros; si no, NO CREADO.",
-    "TIPO": "TIPO de la hoja Contabilidad. Si contiene PERSONAL la factura es gasto personal (fila rosada).",
+    "TIPO": "TIPO de la hoja Contabilidad. Si empieza por PERSONAL o GASTO PERSONAL la factura es gasto personal (fila rosada).",
     "TIPO-DETALLE": "TIPO + DETALLE de la hoja Contabilidad.",
     "BASE": "Total − IVA (0 si el total es 0).",
     "Num.Ext": "Prefijo + Folio: número con que se cruza la factura contra la contabilidad.",
@@ -48,6 +48,8 @@ def _color(color):
 
 def _estilo_usuario(celda, fuente_defecto):
     """(relleno, fuente, borde) puestos por el usuario en la celda; None en lo que es del programa o por defecto."""
+    if not celda.has_style:  # la gran mayoría: sin estilo propio no hay nada que conservar (evita 3 copias por celda)
+        return None
     relleno = celda.fill
     relleno = copy(relleno) if relleno.fill_type not in (None, "none", "gray125") and (
         _color(relleno.fgColor) not in COLORES_PROGRAMA) else None
@@ -364,16 +366,19 @@ class FormateadorToken(Reportador):
                 celda.alignment = alineacion
 
         # Colores, fuentes y bordes que ya tenía el usuario (se aplican antes de las marcas del programa)
+        posiciones = {}
+        for idx, nombre in enumerate(columnas, start=1):
+            posiciones.setdefault(nombre, []).append(idx)
         for r, por_col in enumerate(estilos or [], start=2):
-            for idx, nombre in enumerate(columnas, start=1):
-                relleno, fuente, borde = por_col.get(nombre) or (None, None, None)
-                celda = sheet.cell(row=r, column=idx)
-                if relleno:
-                    celda.fill = relleno
-                if fuente:
-                    celda.font = fuente
-                if borde:
-                    celda.border = borde
+            for nombre, (relleno, fuente, borde) in (por_col or {}).items():
+                for idx in posiciones.get(nombre, ()):
+                    celda = sheet.cell(row=r, column=idx)
+                    if relleno:
+                        celda.fill = relleno
+                    if fuente:
+                        celda.font = fuente
+                    if borde:
+                        celda.border = borde
 
         # Personales (fila rosada) y notas crédito (fuente roja)
         fill_personal = PatternFill(start_color=COLOR_PERSONAL, end_color=COLOR_PERSONAL, fill_type="solid")

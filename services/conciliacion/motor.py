@@ -6,7 +6,7 @@ from core.config import PERFIL_TRIBUTARIO_ACTIVO, TOKEN_SHEETS
 from core.errors import ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
 from data import tabla_retenciones_repo
 from data.autorretenedores_repo import GestorAutorretenedores
-from shared.dataframes import buscar_columna, limpiar_encabezados, quitar_filas_vacias
+from shared.dataframes import limpiar_encabezados, quitar_filas_vacias
 from shared.excel_io import cargar_hoja_encabezado_variable, hojas_de
 from shared.hojas import resolver_hojas
 from shared.totales import quitar_fila_totales
@@ -14,7 +14,7 @@ from services.conciliacion import preparacion as prep
 from services.conciliacion.alertas import alertas_retencion, diccionario_autorretenedores, tipo_alerta
 from services.conciliacion.emparejamiento import unificar_dian_vs_cont
 from services.conciliacion.escritura import escribir_resultados
-from services.token_service import COLUMNAS_CALCULADAS, FormateadorToken
+from services.token_service import FormateadorToken
 
 
 class ConciliadorAuditoria(Reportador):
@@ -65,24 +65,10 @@ class ConciliadorAuditoria(Reportador):
         except Exception as e:
             raise ErrorSistema(f"Error leyendo la hoja principal: {e}") from e
 
-    @staticmethod
-    def _token_requiere_formato(df):
-        """Sin columnas calculadas, o con filas de factura cuyo CONCEPTO / Num.Ext / BASE quedó vacío."""
-        if any(c not in df.columns for c in COLUMNAS_CALCULADAS):
-            return True
-        col_folio = buscar_columna(df.columns, 'FOLIO')
-        filas = df[df[col_folio].notna()] if col_folio else df
-        vacias = filas[['CONCEPTO', 'Num.Ext', 'BASE']].apply(
-            lambda c: c.isna() | (c.astype(str).str.strip().isin(['', 'nan', 'None'])))
-        return bool(vacias.any(axis=None))
-
     def _asegurar_token_formateado(self):
         """Formatea SIEMPRE el Token con la Contabilidad/Terceros actuales, también en re-procesos de auditorías ya
         hechas: nunca se reutilizan CONCEPTO, TERCERO, BASE ni Num.Ext de una ejecución anterior."""
-        if self._token_requiere_formato(self._cargar_token()):
-            self._reportar("El Token no está formateado: ejecutando 'Formatear token' automáticamente...")
-        else:
-            self._reportar("Reformateando el Token con los datos actuales de Contabilidad y Terceros...")
+        self._reportar("Formateando el Token con los datos actuales de Contabilidad y Terceros...")
         FormateadorToken(
             self.file_path, {k: self.sheet_names.get(k) for k in TOKEN_SHEETS}, progress_callback=self.progress_callback,
             hojas_resueltas=True,
@@ -116,8 +102,10 @@ class ConciliadorAuditoria(Reportador):
                        else "  Tabla de retenciones no disponible: no se revisan retenciones.")
         res = alertas_retencion(
             df_aud_comp, self.seriales_base, self.seriales_iva, self.seriales_ret, self.seriales_reteiva,
-            diccionario_autorretenedores(df_autorretenedores), self.perfil,
+            diccionario_autorretenedores(df_autorretenedores), self.perfil, reglas_tabla=reglas,
         )
+        for aviso in res.attrs.get('avisos', []):
+            self._reportar(f"  {aviso}")
         df_res_auditoria[res.columns] = res
 
     def _reportar_alertas(self, alertas):
@@ -140,7 +128,12 @@ class ConciliadorAuditoria(Reportador):
         self._reportar("Cargando hoja de auditoría de comprobantes...")
         df_aud_comp = self._cargar_auditoria(self.sheet_names['aud_comp'])
         df_autorretenedores = GestorAutorretenedores.como_dataframe()
-        if df_autorretenedores.empty:
+        origen = df_autorretenedores.attrs.get('origen', '')
+        if origen and not df_autorretenedores.empty:
+            self._reportar(f"ATENCIÓN: no se pudo leer el listado de autorretenedores del servidor "
+                           f"({GestorAutorretenedores.ARCHIVO_DATOS}); se usa la {origen} "
+                           f"({len(df_autorretenedores)} terceros). Cambios posteriores no se reflejan.")
+        elif df_autorretenedores.empty:
             self._reportar(f"ATENCIÓN: no se pudo leer el listado de autorretenedores ({GestorAutorretenedores.ARCHIVO_DATOS}) "
                            "o está vacío: autorretenedores y régimen SIMPLE se validarán como sujetos a retención.")
 

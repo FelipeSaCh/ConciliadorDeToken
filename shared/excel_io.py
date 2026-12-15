@@ -1,14 +1,14 @@
 import importlib.util
-import os
 import shutil
-import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
 from openpyxl import load_workbook
 
+from core.config import CARPETA_RESPALDOS, RESPALDOS_POR_LIBRO
 from core.errors import ErrorSistema, ErrorUsuario, logger
+from shared.archivos import ArchivoOcupadoError, escritura_atomica, respaldar
 from shared.xlsx_cache import restaurar_resultados
 
 MOTOR_RAPIDO = (
@@ -84,67 +84,65 @@ def _preparar_vista(wb, hoja_activa=None):
     wb.calculation.fullCalcOnLoad = True
 
 
-def _guardar_seguro(ruta, escribir, hoja_activa=None):
-    """Trabaja sobre una copia temporal y solo reemplaza el original si todo terminó bien.
-
-    escribir(ruta_temporal) -> Workbook ya guardado en la copia. Si algo falla, el archivo original queda intacto
-    (antes se guardaba un libro a medio escribir y las hojas quedaban vacías). Al final restaura los resultados de las
-    fórmulas que openpyxl deja en blanco.
-    """
+@contextmanager
+def _copia_de_trabajo(ruta):
+    """Copia temporal del libro en su misma carpeta. Si el bloque termina bien, la copia reemplaza al original; si
+    falla, el original queda intacto (antes se guardaba un libro a medio escribir y las hojas quedaban vacías)."""
     ruta = Path(ruta)
-    fd, tmp = tempfile.mkstemp(suffix=ruta.suffix, prefix="~tmp_", dir=ruta.parent)
-    os.close(fd)
     try:
-        shutil.copy2(ruta, tmp)
-        wb = escribir(tmp)
-        try:
-            restaurar_resultados(ruta, tmp, getattr(wb, VALORES_FORMULA, {}))
-        except Exception as e:  # nunca impide guardar: solo afecta la vista previa de fórmulas
-            logger.warning(f"No se pudieron restaurar los resultados de fórmulas: {e}")
-        shutil.copymode(ruta, tmp)
-        try:
-            os.replace(tmp, ruta)
-        except PermissionError as e:
-            raise ErrorUsuario(f"No se pudo guardar '{ruta.name}': ciérralo en Excel e inténtalo de nuevo.") from e
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        with escritura_atomica(ruta) as tmp:
+            shutil.copy2(ruta, tmp)
+            yield tmp
+    except ArchivoOcupadoError as e:
+        raise ErrorUsuario(f"No se pudo guardar '{ruta.name}': ciérralo en Excel e inténtalo de nuevo.") from e
+
+
+def _publicar(ruta, tmp, wb):
+    """Últimos pasos antes de reemplazar el original: resultados de fórmulas (openpyxl los deja en blanco), permisos
+    del archivo original y copia de respaldo del original."""
+    try:
+        restaurar_resultados(ruta, tmp, getattr(wb, VALORES_FORMULA, {}))
+    except Exception as e:  # nunca impide guardar: solo afecta la vista previa de fórmulas
+        logger.warning(f"No se pudieron restaurar los resultados de fórmulas: {e}")
+    shutil.copymode(ruta, tmp)
+    respaldar_libro(ruta)
+
+
+def respaldar_libro(ruta):
+    """Copia del libro del usuario antes de reemplazarlo (carpeta respaldos, últimas N por libro): openpyxl descarta
+    gráficos, formas y otros objetos que no soporta, y así siempre hay forma de recuperar el original."""
+    try:
+        respaldar(ruta, CARPETA_RESPALDOS, conservar=RESPALDOS_POR_LIBRO)
+    except OSError as e:  # sin espacio o sin permisos: se avisa, pero no impide guardar
+        logger.warning(f"No se pudo crear la copia de respaldo de '{Path(ruta).name}': {e}")
+
+
+def _guardar_seguro(ruta, escribir):
+    """escribir(ruta_temporal) -> Workbook ya guardado en la copia de trabajo."""
+    with _copia_de_trabajo(ruta) as tmp:
+        _publicar(ruta, tmp, escribir(tmp))
 
 
 @contextmanager
 def escritor_excel(ruta, hoja_activa=None):
     """ExcelWriter (openpyxl, modo append, reemplaza hojas, conserva macros) con guardado seguro.
 
-    Uso igual que antes: `with escritor_excel(ruta) as writer: df.to_excel(writer, ...)`.
+    Uso: `with escritor_excel(ruta) as writer: df.to_excel(writer, ...)`.
     """
-    ruta = Path(ruta)
-    fd, tmp = tempfile.mkstemp(suffix=ruta.suffix, prefix="~tmp_", dir=ruta.parent)
-    os.close(fd)
-    writer = None
-    try:
-        shutil.copy2(ruta, tmp)
+    with _copia_de_trabajo(ruta) as tmp:
         writer = pd.ExcelWriter(tmp, engine='openpyxl', mode='a', if_sheet_exists='replace',
                                 engine_kwargs=_kwargs_libro(ruta))
-        yield writer
-        _preparar_vista(writer.book, hoja_activa)
-        writer.close()
         try:
-            restaurar_resultados(ruta, tmp, getattr(writer.book, VALORES_FORMULA, {}))
-        except Exception as e:
-            logger.warning(f"No se pudieron restaurar los resultados de fórmulas: {e}")
-        shutil.copymode(ruta, tmp)
-        try:
-            os.replace(tmp, ruta)
-        except PermissionError as e:
-            raise ErrorUsuario(f"No se pudo guardar '{ruta.name}': ciérralo en Excel e inténtalo de nuevo.") from e
-    finally:
-        if writer is not None:
+            yield writer
+            _preparar_vista(writer.book, hoja_activa)
+            writer.close()
+        except BaseException:
             try:
-                writer._handles.close()  # libera el archivo temporal si hubo error (no guarda)
+                writer._handles.close()  # libera el temporal para poder borrarlo (no guarda)
             except Exception:
                 pass
-        if os.path.exists(tmp):
-            os.remove(tmp)
+            raise
+        _publicar(ruta, tmp, writer.book)
 
 
 def guardar_libro_openpyxl(ruta, modificar, hoja_activa=None):
@@ -155,4 +153,4 @@ def guardar_libro_openpyxl(ruta, modificar, hoja_activa=None):
         _preparar_vista(wb, hoja_activa)
         wb.save(tmp)
         return wb
-    _guardar_seguro(ruta, escribir, hoja_activa)
+    _guardar_seguro(ruta, escribir)

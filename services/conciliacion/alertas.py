@@ -112,8 +112,10 @@ def tipo_persona(nit):
     return pd.Series(np.where(nit.str.fullmatch(r'[89]\d{8}', na=False), 'PJ', 'PN'), index=nit.index)
 
 
-def _reglas_tabla(mapa_retencion):
-    reglas = tabla_retenciones_repo.cargar()
+def _reglas_tabla(mapa_retencion, reglas=None):
+    """Reglas de la tabla de retenciones con su concepto ('clave'). Si se reciben ya cargadas se copian (no se leen de
+    nuevo: el motor ya las leyó para informar cuántas hay)."""
+    reglas = tabla_retenciones_repo.cargar() if reglas is None else [dict(r) for r in reglas]
     for r in reglas:
         familia = next((k for k, patron in FAMILIAS_TABLA if re.search(patron, r['concepto'], re.I)), '')
         r['clave'] = (familia if familia == 'agropecuario' or not r['cuenta']
@@ -157,6 +159,34 @@ def base_minima(uvt_concepto, uvt_anio):
     return float(np.floor(uvt_concepto * uvt_anio / 1000 + 0.5) * 1000)
 
 
+def _bases_minimas(regla, clave, fecha_iso, anio, parametros, referencia_iso):
+    """Base mínima en pesos por fila: UVT del concepto en la vigencia de la fecha × UVT del año. Se calcula una sola
+    vez por combinación (regla, concepto, fecha, año): hay pocas combinaciones y muchas filas."""
+    calculadas, valores = {}, []
+    for r, k, f, a in zip(regla, clave, fecha_iso, anio):
+        if not r:
+            valores.append(np.nan)
+            continue
+        llave = (r['uvt'], r.get('clave') or k, f, a)  # la base solo depende de estos valores
+        if llave not in calculadas:
+            uvt = parametros_repo.uvt_en_fecha(parametros, llave[0], llave[1], f, referencia_iso)
+            calculadas[llave] = base_minima(uvt, parametros_repo.uvt_vigente(parametros, a))
+        valores.append(calculadas[llave])
+    return pd.Series(valores, index=regla.index, dtype=float)
+
+
+def _avisos_fechas(parametros, anios, filas_sin_fecha, anio_actual):
+    """Mensajes para la consola cuando la base mínima se calcula con supuestos (UVT de otro año o sin fecha)."""
+    avisos = []
+    for a in sorted(set(anios) - set(parametros['uvt'])):
+        avisos.append(f"ATENCIÓN: no hay UVT cargada para {a}; se usa la de {parametros_repo.anio_uvt(parametros, a)}. "
+                      "Cárguela en 'Parámetros tributarios'.")
+    if filas_sin_fecha:
+        avisos.append(f"ATENCIÓN: {filas_sin_fecha} comprobante(s) sin fecha legible: su base mínima se calculó con la "
+                      f"UVT y la vigencia de {anio_actual}.")
+    return avisos
+
+
 def _detalle_cuenta(columna):
     """'236540005 - Compras (2.5%)' -> 'Compras (2.5%)'; solo código -> nombre del PUC."""
     return re.sub(r'^\s*\d+\s*[-–:.]?\s*', '', str(columna)).strip() or nombre_cuenta(columna) or str(columna)
@@ -190,8 +220,10 @@ def _suma_abs(df, columnas):
     return sumar_columnas(df, cols).abs() if cols else pd.Series(0.0, index=df.index)
 
 
-def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriales_reteiva, dict_auto, perfil):
-    """Por fila de AUD-COMP: DataFrame con RETEFUENTE, RETEIVA y ALERTA."""
+def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriales_reteiva, dict_auto, perfil,
+                      reglas_tabla=None):
+    """Por fila de AUD-COMP: DataFrame con RETEFUENTE, RETEIVA y ALERTA. reglas_tabla: tabla de retenciones ya cargada
+    (si no se da, se lee)."""
     idx = df_aud.index
     retencion, reteiva, iva = (_suma_abs(df_aud, s) for s in (seriales_ret, seriales_reteiva, seriales_iva))
     alertas = pd.Series('', index=idx)
@@ -260,24 +292,30 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     concepto = concepto.where(~agro, 'agropecuario')
 
     # Tabla de retenciones: fila según la cuenta de retención usada (o la del historial del tercero) y su concepto
-    reglas = _reglas_tabla(conceptos['retencion'])
+    reglas = _reglas_tabla(conceptos['retencion'], reglas_tabla)
     persona = tipo_persona(nit)
     nombre_ret = col_ret.where(con_concepto)
     historial_ret = nombre_ret[con_concepto].groupby(nit[con_concepto]).agg(lambda s: s.mode().iat[0])
     nombre_ret = nombre_ret.where(con_concepto, nit.map(historial_ret)).where(~agro).fillna('')
     cuenta_ref = nombre_ret.map(codigo_cuenta)
     clave = concepto.replace('mixto', 'compras')
-    regla = pd.Series([_regla(reglas, p, c, k, n) for p, c, k, n in zip(persona, cuenta_ref, clave, nombre_ret)],
-                      index=idx, dtype=object)
+    # Una búsqueda por combinación distinta (tipo de NIT, cuenta, concepto, nombre de cuenta), no una por fila
+    combinaciones = list(zip(persona, cuenta_ref, clave, nombre_ret))
+    por_combinacion = {c: _regla(reglas, *c) for c in dict.fromkeys(combinaciones)}
+    regla = pd.Series([por_combinacion[c] for c in combinaciones], index=idx, dtype=object)
     revisado = regla.notna()
     parametros = parametros_repo.cargar()
-    anio = fecha.dt.year.fillna(date.today().year).astype(int)
-    base_min = pd.Series([base_minima(r['uvt'], parametros_repo.uvt_vigente(parametros, a)) if r else np.nan
-                          for r, a in zip(regla, anio)], index=idx, dtype=float)
+    hoy = date.today()
+    sin_fecha = fecha.isna()
+    fecha_iso = fecha.dt.strftime('%Y-%m-%d').where(~sin_fecha, hoy.isoformat())
+    anio = fecha.dt.year.fillna(hoy.year).astype(int)
+    base_min = _bases_minimas(regla, clave, fecha_iso, anio, parametros, hoy.isoformat())
+    resultado.attrs['avisos'] = _avisos_fechas(parametros, anio[revisado & con_base], int((sin_fecha & revisado & con_base).sum()),
+                                               hoy.year)
     etiqueta = regla.map(lambda r: _corto(r['concepto'], 45) if r else '')
     cifras = base_ret.map(_pesos) + pd.Series(np.where(base_ret >= base_min, ' ≥ ', ' < '), index=idx) \
         + base_min.map(lambda v: _pesos(v) if pd.notna(v) else '')
-    supera = revisado & (base_ret >= base_min)
+    supera = revisado & (base_ret > UMBRAL_TOLERANCIA) & (base_ret >= base_min)
     simple = tipo.str.contains('SIMPLE', na=False) | comentario.str.contains('SIMPLE', na=False)
     agente_rf, agente_iva = agentes_retencion(perfil)
 

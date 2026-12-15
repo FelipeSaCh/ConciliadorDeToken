@@ -144,25 +144,25 @@ def conciliar_con_devoluciones(df_unificado, df_aud_dc, seriales_iva_dc, seriale
     dian_rest = [i for i in dian_idx if i not in emp_dian]
     dc_rest = [i for i in dc_idx if i not in emp_dc]
     if dian_rest and dc_rest:
+        # NIT, base y folio de cada devolución se calculan una vez y se agrupan por NIT: cada factura DIAN solo se
+        # compara con las devoluciones de su mismo tercero (antes, con todas, normalizando el NIT en cada comparación)
+        nit_dc = df_dc.loc[dc_rest, 'NIT Emisor'].map(normalizar_nit)
+        base_dc = a_numero(df_dc.loc[dc_rest, 'BASE'])
+        dc_por_nit = {}
+        for c in dc_rest:
+            dc_por_nit.setdefault(nit_dc[c], []).append((c, base_dc[c], df_dc.at[c, 'Num.Ext_Clean']))
+        nit_dian = df_unificado.loc[dian_rest, 'NIT Emisor'].map(normalizar_nit)
+        base_dian = a_numero(df_unificado.loc[dian_rest, 'BASE'])
         candidatos = []
         for d in dian_rest:
-            nit_d = normalizar_nit(df_unificado.at[d, 'NIT Emisor'])
-            if not nit_d:
+            nit_d, base_d = nit_dian[d], base_dian[d]
+            if not nit_d or base_d == 0:
                 continue
-            base_d = pd.to_numeric(df_unificado.at[d, 'BASE'], errors='coerce')
-            base_d = 0.0 if pd.isna(base_d) else base_d
-            if base_d == 0:
-                continue
-            folio_d = df_unificado.at[d, 'Num.Ext_Clean']
-            for c in dc_rest:
-                if nit_d != normalizar_nit(df_dc.at[c, 'NIT Emisor']):
+            folio_d, limite = df_unificado.at[d, 'Num.Ext_Clean'], tolerancia(base_d)
+            for c, base_c, folio_c in dc_por_nit.get(nit_d, ()):
+                if abs(base_d + base_c) > limite:  # DIAN positivo, DEVOL negativo: se suman
                     continue
-                base_c = pd.to_numeric(df_dc.at[c, 'BASE'], errors='coerce')
-                base_c = 0.0 if pd.isna(base_c) else base_c
-                # DIAN positivo, DEVOL negativo: se suman
-                if abs(base_d + base_c) > tolerancia(base_d):
-                    continue
-                sim = similitud_folios(folio_d, df_dc.at[c, 'Num.Ext_Clean'])
+                sim = similitud_folios(folio_d, folio_c)
                 if sim > SIMILITUD_MINIMA:
                     candidatos.append((sim, d, c))
         for d, c in emparejar_codicioso(candidatos):

@@ -351,7 +351,7 @@ class TransformadorMovimientos(Reportador):
             logger.info("Mapeo genérico de movimientos: %s", {d: o for o, d in mapeo.items()})
             return self._normalizar_generico(df, mapeo)
         if nombre == "estandar":
-            return df
+            return df.rename(columns=mapeo)  # 'Débito', 'Cuenta'... se detectan sin tildes: aquí toman el nombre estándar
 
         fmt = self.FORMATOS[nombre]
         df = df.drop(columns=[c for c in df.columns if clave_columna(c) in fmt["eliminar"]]).rename(columns=mapeo)

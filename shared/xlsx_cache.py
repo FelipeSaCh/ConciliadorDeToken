@@ -12,6 +12,8 @@ import re
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
+from shared.archivos import escritura_atomica
+
 _RE_CELDA_FORMULA = re.compile(
     r'<c r="([A-Z]+\d+)"([^>]*)>(<f(?:\s[^>]*)?/>|<f(?:\s[^>]*)?(?<!/)>.*?</f>)(<v>.*?</v>|<v\s*/>)?(</c>)', re.S)
 _RE_SHEET = re.compile(r"<(?:\w+:)?sheet\b[^>]*>")
@@ -116,12 +118,12 @@ def restaurar_resultados(ruta_original, ruta_nueva, valores_nuevos=None):
             nuevo = _reemplazar(xml, originales.get(hoja, {}), nuevos)
             if nuevo != xml:
                 cambios[parte] = nuevo.encode("utf-8")
-        if not cambios:
-            return 0
-        tmp = f"{ruta_nueva}.cache"
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zs:
-            for item in zn.infolist():
-                datos = cambios.get(item.filename)
-                zs.writestr(item, datos if datos is not None else zn.read(item.filename))
-    os.replace(tmp, ruta_nueva)
+    if not cambios:
+        return 0
+    # Los 'with' se cierran en orden inverso: los ZIP quedan cerrados antes de reemplazar ruta_nueva
+    with escritura_atomica(ruta_nueva, prefijo="~cache_") as tmp, zipfile.ZipFile(ruta_nueva) as zn, \
+            zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zs:
+        for item in zn.infolist():
+            datos = cambios.get(item.filename)
+            zs.writestr(item, datos if datos is not None else zn.read(item.filename))
     return len(cambios)

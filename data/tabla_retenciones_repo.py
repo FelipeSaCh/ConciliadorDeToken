@@ -11,10 +11,16 @@ COLUMNAS = ("concepto", "uvt", "pesos", "tarifa", "tipo", "cuenta")
 
 
 def _numero(valor):
+    """Número de una celda (acepta coma decimal: '2,5'); None si está vacía o no es un número."""
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return None
+    if isinstance(valor, str):
+        valor = valor.strip().replace("%", "").replace(",", ".")
     try:
-        return float(valor)
+        numero = float(valor)
     except (TypeError, ValueError):
         return None
+    return None if pd.isna(numero) else numero
 
 
 def _tipo(tipo, concepto):
@@ -30,19 +36,27 @@ def _tipo(tipo, concepto):
 def _desde_excel(ruta):
     df = pd.read_excel(ruta, header=0, usecols="A:F", dtype=object)
     df.columns = COLUMNAS[:len(df.columns)]
-    reglas = []
+    reglas, sin_uvt = [], []
     for f in df.to_dict("records"):
         concepto, tarifa = str(f["concepto"]).strip(), _numero(f["tarifa"])
         if pd.isna(f["concepto"]) or tarifa is None:
             continue
+        if tarifa > 1:  # escrita como porcentaje ('2,5' o '2,5 %'): ninguna tarifa supera el 100 %
+            tarifa /= 100
+        uvt = _numero(f["uvt"])
+        if uvt is None:
+            sin_uvt.append(concepto)
         cuenta = f.get("cuenta")
         reglas.append({
             "concepto": concepto,
-            "uvt": _numero(f["uvt"]) or 0.0,
+            "uvt": uvt or 0.0,
             "tarifa": tarifa,
             "tipo": _tipo(f.get("tipo"), concepto),
             "cuenta": "" if pd.isna(cuenta) else codigo_cuenta(re.sub(r"\.0+$", "", str(cuenta))),
         })
+    if sin_uvt:
+        logger.warning(f"Tabla de retenciones {ruta}: {len(sin_uvt)} concepto(s) sin UVT, se toman como 0 (sin base "
+                       f"mínima): {'; '.join(sin_uvt[:5])}")
     return reglas
 
 

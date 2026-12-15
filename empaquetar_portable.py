@@ -11,6 +11,7 @@ sys.path.insert(0, str(RAIZ))
 from core.config import (  # noqa: E402
     ARCHIVO_AUTORRETENEDORES, ASSETS_DIR, BASE_DIR, CARPETA_SERVIDOR, PORTABLE,
 )
+from shared.consola import salir  # noqa: E402
 from version import __version__  # noqa: E402
 
 COMPILADO = RAIZ / "dist" / "main.dist"
@@ -25,11 +26,6 @@ ARCHIVOS = (  # (archivo, ¿tiene valor de fábrica?)
     ("perfiles_empresas.json", True),
     (TABLA, True),
 )
-
-
-def _salir(msg):
-    print(f"\n*** {msg}")
-    sys.exit(1)
 
 
 def _origen(nombre):
@@ -56,9 +52,9 @@ def _cantidad_autorretenedores(ruta):
 
 def main():
     if PORTABLE:
-        _salir("Ejecuta este script desde el proyecto, no desde una carpeta portable.")
+        salir("Ejecuta este script desde el proyecto, no desde una carpeta portable.")
     if not (COMPILADO / "Auditor.exe").exists():
-        _salir(f"No existe {COMPILADO / 'Auditor.exe'}. Compila primero con build.bat.")
+        salir(f"No existe {COMPILADO / 'Auditor.exe'}. Compila primero con build.bat.")
     sin_confirmar = "--si" in sys.argv
 
     destino = RAIZ / "dist" / NOMBRE
@@ -102,7 +98,7 @@ def main():
         print("  Sin listado, la conciliación tratará a autorretenedores y régimen SIMPLE como sujetos a retención.")
         if not sin_confirmar and input("¿Generar el portable de todas formas? (s/N): ").strip().lower() != "s":
             shutil.rmtree(destino)
-            _salir("Portable cancelado.")
+            salir("Portable cancelado.")
 
     SALIDA.mkdir(exist_ok=True)
     zip_final = SALIDA / f"{NOMBRE}.zip"

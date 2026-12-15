@@ -6,12 +6,15 @@ las demás hojas, macros, gráficos y tablas dinámicas.
 import os
 import re
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 from typing import Dict, Iterable, Optional
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
+
+from shared.archivos import escritura_atomica
+from shared.excel_io import respaldar_libro
+from shared.xlsx_cache import _attrs
 
 TIPO_HOJA = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 REL_HOJA = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
@@ -25,10 +28,6 @@ _HIJO = {"numFmts": "numFmt", "fonts": "font", "fills": "fill", "borders": "bord
 
 def texto_xml(valor) -> str:
     return escape(_CONTROL.sub("", str(valor)), {'"': "&quot;"})
-
-
-def _attrs(tag: str) -> Dict[str, str]:
-    return dict(re.findall(r'([\w:]+)="([^"]*)"', tag))
 
 
 class LibroXlsx:
@@ -160,9 +159,7 @@ class LibroXlsx:
         parte, partes = self._hoja
         for datos in self._mod.values():
             ElementTree.fromstring(datos)  # valida XML modificado antes de tocar el archivo
-        fd, tmp = tempfile.mkstemp(suffix=self.ruta.suffix, dir=self.ruta.parent)
-        os.close(fd)
-        try:
+        with escritura_atomica(self.ruta) as tmp:
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zout:
                 for item in self._zip.infolist():
                     if item.filename in self._omitir or item.filename in self._mod:
@@ -180,8 +177,4 @@ class LibroXlsx:
                     f.write("".join(buffer).encode("utf-8"))
             self._zip.close()
             shutil.copymode(self.ruta, tmp)
-            os.replace(tmp, self.ruta)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            raise
+            respaldar_libro(self.ruta)

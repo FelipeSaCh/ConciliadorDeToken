@@ -37,11 +37,12 @@ def normalizar_nit(valor):
 
 
 def normalizar_num_ext(serie):
-    """Quita caracteres especiales y SOLO los ceros a la izquierda (evita falsos duplicados)."""
+    """Clave de cruce del Num.Ext: sin el '.0' de los números de Excel (1234.0 -> 1234, no 12340), sin caracteres
+    especiales, en mayúsculas y sin ceros a la izquierda (solo esos: evita falsos duplicados)."""
     return (
-        serie.fillna('').astype(str)
+        limpiar_codigo(serie)
         .str.replace(PATRON_CARACTERES_ESPECIALES, '', regex=True)
-        .str.strip()
+        .str.upper()
         .str.replace(r'^0+', '', regex=True)
     )
 

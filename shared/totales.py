@@ -3,7 +3,6 @@
 Es informativa: usa SUBTOTAL (respeta filtros) y toda lectura de esas hojas la descarta con `quitar_fila_totales`,
 así que no afecta la conciliación ni los informes.
 """
-import pandas as pd
 from openpyxl.styles import Border, Font, Side
 from openpyxl.utils import get_column_letter
 
@@ -20,15 +19,17 @@ def quitar_fila_totales(df, columnas=3):
     """Descarta las filas cuya marca TOTALES está en alguna de las primeras columnas."""
     if df is None or df.empty:
         return df
-    marca = df.iloc[:, :columnas].apply(lambda c: c.map(es_marca)).any(axis=1)
+    marca = df.iloc[:, :columnas].apply(lambda c: c.astype(str).str.strip().str.upper().eq(MARCA_TOTALES)).any(axis=1)
     return df[~marca] if marca.any() else df
 
 
 def quitar_filas_totales_ws(ws, fila_encabezado=1, columnas=3):
     """Elimina de la hoja (openpyxl) las filas de totales de ejecuciones anteriores."""
-    for r in range(ws.max_row, fila_encabezado, -1):
-        if any(es_marca(ws.cell(row=r, column=c).value) for c in range(1, columnas + 1)):
-            ws.delete_rows(r)
+    marcadas = [r for r, valores in enumerate(
+        ws.iter_rows(min_row=fila_encabezado + 1, max_col=columnas, values_only=True), start=fila_encabezado + 1)
+        if any(es_marca(v) for v in valores)]
+    for r in reversed(marcadas):  # de abajo hacia arriba: borrar no corre las filas que faltan
+        ws.delete_rows(r)
 
 
 def agregar_fila_totales_ws(ws, columnas, fila_inicio, fila_fin, columna_etiqueta=1):
@@ -50,15 +51,3 @@ def agregar_fila_totales_ws(ws, columnas, fila_inicio, fila_fin, columna_etiquet
         celda.number_format = FORMATO_TOTAL
         celda.border = _BORDE_TOTAL
     return fila
-
-
-def columnas_numericas(df, excluir=()):
-    """Índices (1-based) de las columnas con valores numéricos (montos) del DataFrame."""
-    indices = []
-    for i, col in enumerate(df.columns, start=1):
-        if col in excluir:
-            continue
-        serie = pd.to_numeric(df[col], errors="coerce")
-        if serie.notna().any() and serie.notna().sum() >= df[col].notna().sum() * 0.9:
-            indices.append(i)
-    return indices

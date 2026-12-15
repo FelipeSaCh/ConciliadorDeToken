@@ -20,6 +20,9 @@ INTENTOS_CLAVE_PORTABLE = 3
 BASE_DIR = CARPETA_PORTABLE if PORTABLE else Path.home() / "ConciliadorDIAN"
 LOG_DIR = BASE_DIR / "logs"
 LOG_FILE = LOG_DIR / "conciliador.log"
+# Copia del libro del usuario antes de cada guardado (el programa reemplaza el archivo): últimas N por libro
+CARPETA_RESPALDOS = BASE_DIR / "respaldos"
+RESPALDOS_POR_LIBRO = 5
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 ICON_FILE = ASSETS_DIR / "icon.ico"
 
@@ -46,7 +49,6 @@ SHEET_LABELS = {
 
 SHEET_ORDER = ["principal", "contabilidad", "terceros", "aud_comp", "Aud_dc"]
 TOKEN_SHEETS = ("principal", "contabilidad", "terceros")
-REQUIRED_SHEETS = ["principal", "contabilidad", "terceros", "aud_comp"]
 OPTIONAL_SHEETS = ["contabilidad", "terceros", "Aud_dc"]
 
 ORDEN = ['Tipo de documento', 'CUFE/CUDE', 'Folio', 'Prefijo', 'Num.Ext', 'Divisa', 'Forma de Pago',
@@ -81,7 +83,6 @@ UMBRAL_TOLERANCIA = 50.0
 
 RED_FILL_COLOR = "FFC7CE"
 DUPLICADO_FILL_COLOR = "FF6B6B"
-CURRENCY_FORMAT = '"$"#,##0'
 
 PREVIEW_MAX_ROWS = 300
 PREVIEW_MAX_COLS = 60
@@ -199,14 +200,11 @@ ETIQUETAS_TRATAMIENTO = {
     "tarifa_reducida": "Se exige retención; la tarifa se compara con la de la cuenta usada",
     "observacion": "Solo informa: no se alerta \"Sin retención\"; revisión manual",
 }
-COMENTARIOS_NO_SUJETOS = tuple(k for k, t, _ in TRATAMIENTOS_LISTADO if t == "no_sujeto")
-TARIFA_RETENCION_AGROPECUARIO = 0.015
 # Cuentas de costo/gasto/activo que registran impuestos (consumo, saludables, IVA llevado al costo): no son base de retención
 PATRON_IMPUESTO_EN_COSTO = (r"^\W*\d*\W*IVA\b|\bIVA\s+(MAYOR|NO\s+DESC|LLEVAD|ASUMID|AL\s+(COSTO|GASTO)|EN\s+EL\s+(COSTO|GASTO))"
                             r"|IMPOCONSUMO|IMPUESTO\s*(NACIONAL\s*)?(AL\s*)?CONSUMO|SALUDABLE|ULTRAPROCESAD|AZUCARAD|\bINC\b|\bICUI\b|\bIBUA\b|BOLSAS?\s*PL")  # "responsable de iva" no es impuesto
 CONCEPTOS_ESTRICTOS = ("honorarios", "arrendamientos", "combustibles")  # su cruce con otra cuenta de retención se alerta
 TOLERANCIA_TARIFA_RETENCION = 0.15  # desviación relativa admitida frente a la tarifa del nombre de la cuenta
-TARIFA_MAXIMA_RETENCION = 0.11
 TARIFA_RETEIVA = 0.15
 TOLERANCIA_RELATIVA = 0.001  # 0,1 % del valor de la factura (se usa el mayor entre esto y UMBRAL_TOLERANCIA)
 TARIFA_MAXIMA_IVA = 0.19
@@ -331,7 +329,8 @@ GUIA_ALERTAS = (
      "Base mínima (UVT) sale de TABLA_DE_RETENCIONES.xlsx (la tarifa, del nombre de la cuenta de retención): la fila con la cuenta de retención usada (col. F); "
      "si no tiene, la del concepto de la cuenta (2365xx o gasto) que coincide con la tarifa y el nombre de la cuenta de "
      "retención o, en su defecto, la general (compras 10 UVT, servicios 2 UVT), según el tipo de NIT (PJ: NIT 8/9 de 9 "
-     "dígitos; PN: cédula). La base mínima se aproxima al múltiplo de $1.000 (art. 868 E.T.). La base es la suma de las cuentas "
+     "dígitos; PN: cédula). La tabla trae la base de la norma vigente hoy; para comprobantes de otra época se usa la de "
+     "la vigencia que regía en su fecha (Parámetros tributarios), con la UVT de su año. La base mínima se aproxima al múltiplo de $1.000 (art. 868 E.T.). La base es la suma de las cuentas "
      "marcadas como Base, sin impuestos llevados al costo.",
      (
          ("Sin retención",
@@ -380,7 +379,7 @@ GUIA_ALERTAS = (
           "Costo e IVA sin soporte: solicitar la factura o el documento soporte."),
          ("Gasto personal: no deducible ni IVA descontable (arts. 107 y 488 E.T.)",
           "Un comprobante contable tiene el Num.Ext (y NIT) de una factura DIAN que la hoja Contabilidad marca como gasto "
-          "personal (TIPO o concepto con \"PERSONAL\").",
+          "personal (TIPO o concepto que empieza por \"PERSONAL\" o \"GASTO PERSONAL\").",
           "No es costo ni gasto deducible (art. 107 E.T.) y su IVA no es descontable (art. 488 E.T.)."),
      )),
     ("Comentarios del listado de autorretenedores (cómo se tratan)",

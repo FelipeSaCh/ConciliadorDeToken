@@ -3,17 +3,13 @@ falta, por contenido (encabezados). Cada decisión se informa en la consola para
 import pandas as pd
 
 from shared.excel_io import leer_excel
-from shared.texto import normalizar_ascii
+from shared.texto import clave_columna as clave
 
 COLUMNAS_TOKEN = ('NIT Emisor', 'NIT Receptor', 'Grupo', 'Prefijo', 'Folio', 'Total', 'IVA')
 COLUMNAS_CONTABILIDAD = ('NIT', 'TIPO', 'DETALLE')
 HOJAS_GENERADAS = {'dianvscont', 'resultados', 'auditoria', 'resultadosauditoria', 'informeiva'}
 ETIQUETAS = {'principal': 'Token', 'contabilidad': 'Contabilidad', 'terceros': 'Terceros'}
 FILAS_MUESTRA = 15
-
-
-def clave(texto):
-    return "".join(ch for ch in normalizar_ascii(texto) if ch.isalnum())
 
 
 def _muestras(ruta):
