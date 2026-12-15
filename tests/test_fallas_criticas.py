@@ -198,3 +198,29 @@ class TestDineroEnFormatoLocal(PruebaBase):
     def test_sumar_columnas(self):
         df = pd.DataFrame({'a': ['1.000,50', '2'], 'b': [1, '3']})
         self.assertEqual(sumar_columnas(df, ['a', 'b']).tolist(), [1001.5, 5.0])
+
+
+class TestFilasFantasmaConColumnaAVacia(PruebaBase):
+    def test_lectura_y_escritura_coinciden(self):
+        import os
+        from shared.excel_io import cargar_hoja_encabezado_variable
+        ruta = os.path.join(tempfile.mkdtemp(), "libro.xlsx")
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "AUD"
+        ws.append([None, "Tipo", "Número", "Fecha", "Nit/C.C.", "Tercero", "DETALLE", "143505"])
+        ws.append([None, "FC1", "1", "2026-09-10", "111", "TERCERO A", "compra", 1000])
+        ws.append([None, None, None, None, None, None, "nota suelta", None])  # solo G: fantasma para pandas
+        wb.save(ruta)
+        df = prep.limpiar_hoja_auditoria(cargar_hoja_encabezado_variable(ruta, "AUD"))
+        self.assertEqual(len(df), 1)
+        escritura.inyectar_columnas(wb, "AUD", pd.DataFrame([{"BASE": 1000, "ALERTA": ""}]), {})  # no debe fallar
+
+
+class TestLecturaUnicaDeFechas(PruebaBase):
+    def test_seriales_fechas_reales_y_texto(self):
+        from datetime import datetime
+        from shared.fechas import a_fecha as leer
+        fechas = leer(pd.Series([45000, datetime(2025, 9, 10), '2025-09-10 08:00:00', '10/09/2025', None, 'x']))
+        self.assertEqual([f.strftime('%Y-%m-%d') if pd.notna(f) else None for f in fechas],
+                         ['2023-03-15', '2025-09-10', '2025-09-10', '2025-09-10', None, None])

@@ -43,7 +43,7 @@ class TestUvtYFechas(PruebaBase):
 
     def _avisos(self, fecha):
         df = pd.DataFrame([{"Nit/C.C.": PJ, "Tipo": "FC1", "Fecha": fecha, GASTO: 5_000_000, RETE: 0}])
-        return alertas_retencion(df, [GASTO], [], [RETE], [], LISTADO, {}).attrs["avisos"]
+        return alertas_retencion(df, [GASTO], [], [RETE], [], LISTADO).attrs["avisos"]
 
     def test_anio_sin_uvt_usa_el_anterior_mas_cercano(self):
         datos = parametros_repo.por_defecto()

@@ -648,7 +648,7 @@ def configurar_conceptos_retencion(parent):
 # ============================================================== guía de alertas
 def mostrar_guia_alertas(parent):
     """Explica cada alerta tributaria: cuándo aparece y qué significa."""
-    from core.config import GUIA_ALERTAS, PERFIL_TRIBUTARIO_ACTIVO
+    from core.config import GUIA_ALERTAS
 
     dlg = Dialogo(parent, "Guía de alertas tributarias", ancho=820, alto=640, min_ancho=560)
     marco = dlg.cuerpo
@@ -660,8 +660,6 @@ def mostrar_guia_alertas(parent):
               wraplength=ancho_texto, justify="left").pack(anchor="w", pady=(0, 10))
 
     for seccion, nota, alertas in GUIA_ALERTAS:
-        if seccion.startswith("Perfil tributario") and PERFIL_TRIBUTARIO_ACTIVO:
-            seccion = "Perfil tributario"
         ttk.Label(marco, text=seccion, font=("", 11, "bold"), foreground=PALETTE["primary"]).pack(anchor="w", pady=(12, 2))
         if nota:
             ttk.Label(marco, text=nota, wraplength=ancho_texto, justify="left",

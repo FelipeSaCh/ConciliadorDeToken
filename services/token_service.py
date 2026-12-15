@@ -9,12 +9,12 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table
 
-from core.config import COLUMNAS_OTROS_IMPUESTOS
+from core.config import COLUMNAS_OTROS_IMPUESTOS, COLUMNAS_TOKEN_REQUERIDAS
 from core.errors import ColumnaFaltanteError, ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
 from shared.dataframes import a_numero, buscar_columna, es_personal, limpiar_encabezados
 from shared.excel_io import escritor_excel, hojas_de, leer_hoja_por_palabra_clave
 from shared.hojas import resolver_hojas
-from shared.texto import limpiar_codigo, normalizar_ascii
+from shared.texto import es_nota_credito, limpiar_codigo, normalizar_nit
 from shared.totales import agregar_fila_totales_ws, quitar_fila_totales
 
 COLUMNAS_CALCULADAS = ["CONCEPTO", "TERCERO", "TIPO", "TIPO-DETALLE", "BASE", "Num.Ext"]
@@ -62,7 +62,7 @@ def _estilo_usuario(celda, fuente_defecto):
 
 
 class FormateadorToken(Reportador):
-    COLUMNAS_REQUERIDAS_PRINCIPAL = ['NIT Emisor', 'NIT Receptor', 'Grupo', 'Prefijo', 'Folio', 'Total', 'IVA']
+    COLUMNAS_REQUERIDAS_PRINCIPAL = list(COLUMNAS_TOKEN_REQUERIDAS)
     COLUMNAS_REQUERIDAS_NIT = ['NIT']
 
     def __init__(self, file_path, sheet_names, progress_callback=None, hojas_resueltas=False):
@@ -89,6 +89,8 @@ class FormateadorToken(Reportador):
             return df[df['NIT'].astype(str).str.strip() != '']
         except Exception as e:
             logger.warning(f"Error al procesar hoja de {clave} '{nombre}': {e}")
+            self._reportar(f"ATENCIÓN: no se pudo leer la hoja de {clave} '{nombre}' ({e}): los conceptos y terceros "
+                           "del Token quedarán como NO CREADO.")
             return pd.DataFrame(columns=self.COLUMNAS_REQUERIDAS_NIT)
 
     def ejecutar(self):
@@ -226,10 +228,10 @@ class FormateadorToken(Reportador):
         # Emitido → cruza por NIT Receptor; Recibido u otro → NIT Emisor
         es_emitido = df_principal['Grupo'].fillna('').astype(str).str.strip().str.upper() == 'EMITIDO'
         df_principal['NIT_Cruce'] = np.where(
-            es_emitido, limpiar_codigo(df_principal['NIT Receptor']), limpiar_codigo(df_principal['NIT Emisor'])
+            es_emitido, df_principal['NIT Receptor'].map(normalizar_nit), df_principal['NIT Emisor'].map(normalizar_nit)
         )
 
-        df_conta = df_conta.assign(NIT_clean=limpiar_codigo(df_conta['NIT'])).drop_duplicates(subset=['NIT_clean'])
+        df_conta = df_conta.assign(NIT_clean=df_conta['NIT'].map(normalizar_nit)).drop_duplicates(subset=['NIT_clean'])
         desactualizados = 0
         if {'TIPO', 'DETALLE'} <= set(df_conta.columns):
             # TIPO-DETALLE es la fórmula =CONCATENAR(TIPO;" ";DETALLE): se arma siempre con los datos actuales. El valor
@@ -250,7 +252,7 @@ class FormateadorToken(Reportador):
         detalle = df['TIPO-DETALLE'].astype(str).str.strip()
         df['CONCEPTO'] = np.where(detalle == '', 'CONCEPTO NO CREADO', detalle)
 
-        nits_terceros = set(limpiar_codigo(df_tercer['NIT']).unique())
+        nits_terceros = set(df_tercer['NIT'].map(normalizar_nit).unique())
         df['TERCERO'] = np.where(df['NIT_Cruce'].isin(nits_terceros) & (df['NIT_Cruce'] != ''), 'CREADO', 'NO CREADO')
         return df, desactualizados
 
@@ -292,6 +294,8 @@ class FormateadorToken(Reportador):
                 wb.close()
         except Exception as e:
             logger.warning(f"No se pudo leer el formato actual de la hoja '{nombre_hoja}': {e}")
+            self._reportar(f"ATENCIÓN: no se pudo leer el formato actual de la hoja '{nombre_hoja}': el Token se "
+                           "reescribe sin los colores propios del usuario (hay copia de respaldo del libro).")
         return tabla_info, estilos, separadores
 
     def _escribir_excel(self, nombre_principal, df_export, es_personales, tabla_info=None, estilos=None):
@@ -384,11 +388,11 @@ class FormateadorToken(Reportador):
         fill_personal = PatternFill(start_color=COLOR_PERSONAL, end_color=COLOR_PERSONAL, fill_type="solid")
         fuente_roja = Font(color="FF0000")
         col_tipo_doc = buscar_columna(df_export.columns, "TIPO DE DOCUMENTO", "TIPO DOCUMENTO")
-        es_nota_credito = (
-            df_export[col_tipo_doc].map(lambda v: "nota de credito" in normalizar_ascii(v) if pd.notna(v) and v else False)
+        notas_credito = (
+            df_export[col_tipo_doc].map(lambda v: es_nota_credito(v) if pd.notna(v) else False)
             if col_tipo_doc else pd.Series(False, index=df_export.index)
         )
-        for row_idx, (es_pers, es_nc) in enumerate(zip(es_personales, es_nota_credito), start=2):
+        for row_idx, (es_pers, es_nc) in enumerate(zip(es_personales, notas_credito), start=2):
             if not (es_pers or es_nc):
                 continue
             for col_idx in range(1, n_cols + 1):

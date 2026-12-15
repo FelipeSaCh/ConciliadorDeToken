@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 
 from core.config import COLUMNAS_DIAN_VS_CONT, UMBRAL_TOLERANCIA
-from shared.dataframes import a_numero, contiene
-from shared.texto import normalizar_nit, normalizar_num_ext
-from services.conciliacion.alertas import PATRON_NOTA_CREDITO, COL_ALERTAS, alertas_conciliacion, tolerancia
+from shared.dataframes import a_numero
+from shared.texto import es_nota_credito, normalizar_nit, normalizar_num_ext
+from services.conciliacion.alertas import COL_ALERTAS, alertas_conciliacion, diccionario_autorretenedores, tolerancia
 from services.conciliacion.preparacion import (
     PRIORIDAD_CONT, PRIORIDAD_DEVOL, PRIORIDAD_DIAN, preparar_contable, preparar_dian, procesar_seriales,
 )
@@ -89,7 +89,7 @@ def _separar_por_tercero(df, mask):
 def _emparejar_flexible(df, mask_huerfano):
     """Huérfanos DIAN/CONT del mismo NIT: se unen por similitud de folio si cuadra la BASE o el IVA (distintos de 0)."""
     df['Fue_Fuzzy_Match'] = False
-    es_nc = (df['Prioridad_Fila'] == PRIORIDAD_DIAN) & contiene(df['Tipo de documento'], PATRON_NOTA_CREDITO)
+    es_nc = (df['Prioridad_Fila'] == PRIORIDAD_DIAN) & df['Tipo de documento'].map(es_nota_credito).astype(bool)
     huerfanos = df[mask_huerfano & ~es_nc]
     if huerfanos.empty:
         return
@@ -99,7 +99,9 @@ def _emparejar_flexible(df, mask_huerfano):
     iva = a_numero(df['IVA'])
     folio = df['Num.Ext_Clean']
 
-    for _, grupo in huerfanos.groupby(nit[huerfanos.index]):
+    for nit_grupo, grupo in huerfanos.groupby(nit[huerfanos.index]):
+        if not nit_grupo:  # sin NIT no hay forma de saber que son del mismo tercero (igual que en devoluciones)
+            continue
         dian = grupo.index[grupo['Prioridad_Fila'] == PRIORIDAD_DIAN]
         cont = grupo.index[grupo['Prioridad_Fila'] == PRIORIDAD_CONT]
         if not len(dian) or not len(cont):
@@ -196,24 +198,18 @@ def conciliar_con_devoluciones(df_unificado, df_aud_dc, seriales_iva_dc, seriale
 
 
 def _aplicar_autorretenedores(df, df_auto):
-    if df_auto.empty:
+    """Filas contables de un tercero del listado: NIT Receptor muestra su comentario (misma lectura del listado que
+    las alertas: diccionario_autorretenedores)."""
+    comentarios = diccionario_autorretenedores(df_auto)
+    if not comentarios:
         return df
-    col_nit = next((c for c in df_auto.columns if 'NIT' in c), None)
-    col_com = next((c for c in df_auto.columns if 'COMENT' in c), None)
-    if not (col_nit and col_com):
-        return df
-
-    auto = df_auto[[col_nit, col_com]].copy()
-    auto['NIT_Clean'] = auto[col_nit].map(normalizar_nit)
-    auto = auto[auto['NIT_Clean'] != ''].drop_duplicates(subset=['NIT_Clean'])
-
-    df = df.merge(auto[['NIT_Clean', col_com]], left_on='NIT_Emisor_Group', right_on='NIT_Clean', how='left')
-    cond = (df['Prioridad_Fila'] == PRIORIDAD_CONT) & df[col_com].notna()
-    df['NIT Receptor'] = np.where(cond, df[col_com], df['NIT Receptor'])
-    return df.drop(columns=['NIT_Clean', col_com], errors='ignore')
+    comentario = df['NIT_Emisor_Group'].map(comentarios)
+    cond = (df['Prioridad_Fila'] == PRIORIDAD_CONT) & comentario.notna()
+    df['NIT Receptor'] = np.where(cond, comentario, df['NIT Receptor'])
+    return df
 
 
-def _marcar_diferencias_valores(df, mask_pairs):
+def marcar_diferencias_valores(df, mask_pairs):
     base = a_numero(df['BASE'])
     iva = a_numero(df['IVA'])
     claves = df.loc[mask_pairs, 'Num.Ext_Clean']
@@ -309,7 +305,7 @@ def _emparejar_por_documento(df):
 
 def unificar_dian_vs_cont(df_auditoria, df_aud_comp, df_res_auditoria, df_autorretenedores,
                           df_aud_dc=None, seriales_iva_dc=None, seriales_base_dc=None, seriales_base2_dc=None,
-                          mapa_otros_imp=None, perfil=None):
+                          mapa_otros_imp=None):
     df_dian = preparar_dian(df_auditoria)
     df_cont = preparar_contable(df_aud_comp, df_res_auditoria, PRIORIDAD_CONT, 'CONT')
     df = pd.concat([df_dian, df_cont], ignore_index=True)
@@ -369,9 +365,9 @@ def unificar_dian_vs_cont(df_auditoria, df_aud_comp, df_res_auditoria, df_autorr
                             'Nombre_Emisor_Group', 'Num.Ext_Clean', 'Prioridad_Fila'])
 
     mask_pairs = df['Conteo_Pareja'] >= 2
-    _marcar_diferencias_valores(df, mask_pairs)
+    marcar_diferencias_valores(df, mask_pairs)
     _marcar_diferencias_nit(df, mask_pairs)
-    df[COL_ALERTAS] = alertas_conciliacion(df, PRIORIDAD_DIAN, PRIORIDAD_CONT, mask_pairs, perfil)
+    df[COL_ALERTAS] = alertas_conciliacion(df, PRIORIDAD_DIAN, PRIORIDAD_CONT, mask_pairs)
 
     fuzzy = df['Fue_Fuzzy_Match'] == True  # noqa: E712 (puede contener NaN)
     _agregar_novedad(df, fuzzy, 'Dif. formato de factura')

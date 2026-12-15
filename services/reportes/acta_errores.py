@@ -11,7 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from services.conciliacion.alertas import (
-    COL_ALERTAS, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, explicacion_alerta, tipo_alerta,
+    COL_ALERTAS, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, SEPARADOR_ALERTAS, explicacion_alerta, tipo_alerta,
 )
 from shared.formato import escapar_xml, nit_texto
 from shared.texto import normalizar_num_ext
@@ -49,7 +49,7 @@ def _texto(serie):
 
 def _desde_dian_vs_cont(df):
     """Reconstruye el resultado de la conciliación desde la hoja DIAN VS CONT ya escrita en el libro."""
-    from services.conciliacion.emparejamiento import _marcar_diferencias_valores
+    from services.conciliacion.emparejamiento import marcar_diferencias_valores
 
     df = df.reset_index(drop=True).rename(columns={ENCABEZADO_NOVEDAD: 'Novedad', ENCABEZADO_ALERTA: COL_ALERTAS})
     es_totales = df.astype(str).apply(lambda c: c.str.upper().str.contains(MARCA_TOTALES, regex=False)).any(axis=1)
@@ -85,7 +85,7 @@ def _desde_dian_vs_cont(df):
 
     claves = df['Num.Ext_Clean'].copy()
     df['Num.Ext_Clean'] = df['_Grupo']  # clave única de pareja para calcular diferencias
-    _marcar_diferencias_valores(df, df['Conteo_Pareja'] >= 2)
+    marcar_diferencias_valores(df, df['Conteo_Pareja'] >= 2)
     df['Num.Ext_Clean'] = claves
     df['Diff_NIT'] = df['Novedad'].str.contains('No coincide tercero', regex=False)
     return df.drop(columns=['_Grupo'])
@@ -261,7 +261,6 @@ class GeneradorActaErrores:
             ~nov.isin(NOVEDADES_SIN_PAREJA) & nov.notna()
             & ~nov.str.contains('Sin Pareja', na=False)
             & ~nov.str.startswith('DIAN - Gasto Personal', na=False)
-            & ~nov.str.contains('Application Response', na=False, case=False)
             & ~nov.str.startswith('DIAN:')
         ]
         if df.empty:
@@ -290,7 +289,7 @@ class GeneradorActaErrores:
         df = self.df[self.df[COL_ALERTAS].fillna('').astype(str).str.strip() != ''].copy()
         if df.empty:
             return df
-        df['Texto'] = df[COL_ALERTAS].astype(str).str.split(' / ')
+        df['Texto'] = df[COL_ALERTAS].astype(str).str.split(SEPARADOR_ALERTAS)
         df = df.explode('Texto')
         df['Texto'] = df['Texto'].str.strip()
         df = df[df['Texto'] != '']

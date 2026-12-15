@@ -23,7 +23,6 @@ ARCHIVOS = (  # (archivo, ¿tiene valor de fábrica?)
     ("parametros_tributarios.json", True),
     ("categorias_cuentas.json", True),
     ("conceptos_retencion.json", True),
-    ("perfiles_empresas.json", True),
     (TABLA, True),
 )
 

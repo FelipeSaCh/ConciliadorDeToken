@@ -2,10 +2,10 @@
 falta, por contenido (encabezados). Cada decisión se informa en la consola para que el usuario sepa qué hoja se usó."""
 import pandas as pd
 
+from core.config import COLUMNAS_TOKEN_REQUERIDAS as COLUMNAS_TOKEN
 from shared.excel_io import leer_excel
 from shared.texto import clave_columna as clave
 
-COLUMNAS_TOKEN = ('NIT Emisor', 'NIT Receptor', 'Grupo', 'Prefijo', 'Folio', 'Total', 'IVA')
 COLUMNAS_CONTABILIDAD = ('NIT', 'TIPO', 'DETALLE')
 HOJAS_GENERADAS = {'dianvscont', 'resultados', 'auditoria', 'resultadosauditoria', 'informeiva'}
 ETIQUETAS = {'principal': 'Token', 'contabilidad': 'Contabilidad', 'terceros': 'Terceros'}

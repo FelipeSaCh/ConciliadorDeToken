@@ -2,12 +2,11 @@ import tkinter as tk
 from tkinter import ttk
 
 from core.config import (
-    COLUMNAS_EXCLUIDAS_AUD_COMP, DEFAULT_SHEET_NAMES, INFO_PARAMETROS_UVT, INFO_PERIODICIDAD_IVA, INFO_TIPOS_CONTRIBUYENTE,
-    JERARQUIA_SERIALES, OPTIONAL_SHEETS, PERFIL_TRIBUTARIO_ACTIVO, PERIODICIDADES_IVA, SHEET_LABELS, SHEET_ORDER,
-    TIPOS_CONTRIBUYENTE,
+    COLUMNAS_EXCLUIDAS_AUD_COMP, DEFAULT_SHEET_NAMES, INFO_PARAMETROS_UVT, JERARQUIA_SERIALES, OPTIONAL_SHEETS,
+    SHEET_LABELS, SHEET_ORDER,
 )
 from core.errors import logger
-from data import parametros_repo, perfiles_repo
+from data import parametros_repo
 from ui.dialogs import configurar_categorias_cuentas, configurar_parametros_tributarios
 from shared.cuentas import ordenar_por_prefijos
 from shared.excel_io import cargar_hoja_encabezado_variable
@@ -39,8 +38,6 @@ class AuditoriaPage(Pagina):
         self._construir_hojas(col_izq)
         self._construir_filtro(col_izq)
         self._construir_parametros(col_izq)
-        if PERFIL_TRIBUTARIO_ACTIVO:
-            self._construir_perfil(col_izq)
 
         self.seriales = {
             "aud_comp": SerialesChecklist(
@@ -125,44 +122,6 @@ class AuditoriaPage(Pagina):
         if configurar_categorias_cuentas(self.winfo_toplevel()):
             for clave in self.seriales:
                 self.refrescar_seriales(clave)
-
-    def _construir_perfil(self, parent):
-        c = card(parent, fill=tk.X, pady=(16, 0))
-        encabezado_card(c, "Perfil tributario de la empresa",
-                        "Se guarda por NIT y se recupera al digitarlo de nuevo.", pady_sub=(4, 12))
-        grid = ttk.Frame(c, style="Card.TFrame")
-        grid.pack(fill=tk.X)
-        self.perfil_nit = tk.StringVar()
-        self.perfil_tipo = tk.StringVar()
-        self.perfil_periodicidad = tk.StringVar()
-
-        ttk.Label(grid, text="NIT empresa", style="FieldLabelOptional.TLabel").grid(row=0, column=0, sticky="w", pady=8)
-        entrada = ttk.Entry(grid, textvariable=self.perfil_nit, width=20)
-        entrada.grid(row=0, column=1, sticky="w", pady=8)
-        entrada.bind("<FocusOut>", lambda _e: self._cargar_perfil())
-
-        filas = (
-            ("Tipo de contribuyente  *", self.perfil_tipo, list(TIPOS_CONTRIBUYENTE), INFO_TIPOS_CONTRIBUYENTE),
-            ("Periodicidad IVA  *", self.perfil_periodicidad, list(PERIODICIDADES_IVA), INFO_PERIODICIDAD_IVA),
-        )
-        for i, (texto, var, valores, info) in enumerate(filas, start=1):
-            ttk.Label(grid, text=texto, style="FieldLabel.TLabel").grid(row=i, column=0, sticky="w", pady=8, padx=(0, 20))
-            ttk.Combobox(grid, textvariable=var, values=valores, state="readonly", width=40,
-                         cursor="hand2").grid(row=i, column=1, sticky="ew", pady=8)
-            chip_info(grid, texto.rstrip(" *"), info).grid(row=i, column=2, padx=(8, 0))
-        grid.columnconfigure(1, weight=1)
-
-    def _cargar_perfil(self):
-        perfil = perfiles_repo.obtener(self.perfil_nit.get())
-        if perfil:
-            self.perfil_tipo.set(perfil.get("tipo", ""))
-            self.perfil_periodicidad.set(perfil.get("periodicidad", ""))
-
-    def obtener_perfil(self):
-        if not PERFIL_TRIBUTARIO_ACTIVO:
-            return {}
-        return {"nit": self.perfil_nit.get().strip(), "tipo": self.perfil_tipo.get(),
-                "periodicidad": self.perfil_periodicidad.get()}
 
     def refrescar_seriales(self, clave):
         ruta = self.app.file_path.get()

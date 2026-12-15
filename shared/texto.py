@@ -47,6 +47,12 @@ def normalizar_num_ext(serie):
     )
 
 
+def es_nota_credito(tipo_documento):
+    """Regla única para reconocer una nota crédito por su tipo de documento ('Nota crédito', 'Nota de crédito
+    electrónica'...), sin importar tildes ni mayúsculas."""
+    return "credito" in normalizar_ascii(tipo_documento) if tipo_documento is not None else False
+
+
 def tiene_caracter_especial(serie):
     return serie.fillna('').astype(str).str.contains(PATRON_CARACTERES_ESPECIALES, regex=True, na=False)
 

@@ -21,7 +21,7 @@ PJ, PN = "999999999", "1017126000"
 def evaluar(filas, fecha="2026-09-10", cuenta_ret=RETE, gasto=GASTO, tipo="FC1"):
     """filas: [(nit, base, retención)] -> lista de alertas por comprobante."""
     df = pd.DataFrame([{"Nit/C.C.": n, "Tipo": tipo, "Fecha": fecha, gasto: b, cuenta_ret: r} for n, b, r in filas])
-    res = alertas_retencion(df, [gasto], [], [cuenta_ret], [], LISTADO, {})
+    res = alertas_retencion(df, [gasto], [], [cuenta_ret], [], LISTADO)
     return [[t for t in a.split(" / ") if t] for a in res["ALERTA"]]
 
 
@@ -84,7 +84,7 @@ class TestAlertasRetencion(PruebaBase):
     def test_tarifa_y_detalle_de_la_retencion(self):
         df = pd.DataFrame([{"Nit/C.C.": PJ, "Tipo": "FC1", "Fecha": "2026-09-10", GASTO: b, RETE: r, RETE_FUERA: s}
                            for b, r, s in ((5_000_000, 125_000, 0), (5_000_000, 50_000, 100_000), (5_000_000, 0, 0))])
-        res = alertas_retencion(df, [GASTO], [], [RETE, RETE_FUERA], [], LISTADO, {})
+        res = alertas_retencion(df, [GASTO], [], [RETE, RETE_FUERA], [], LISTADO)
         self.assertEqual(res["% RETENCION"].tolist(), ["2,50 %", "4,00 % / 2,50 %", ""])
         self.assertEqual(res["DETALLE RETENCION"].tolist(), ["Compras (2.5%)", "Servicios (4%) / Compras (2.5%)", ""])
 
@@ -126,7 +126,7 @@ class TestAlertasRetencion(PruebaBase):
         iva_col, rete_iva = "240810 - IVA descontable", "236705 - ReteIVA (15%)"
         df = pd.DataFrame([{"Nit/C.C.": PJ, "Tipo": "FC1", "Fecha": "2026-09-10", GASTO: 1_000_000, iva_col: 190_000,
                             rete_iva: r} for r in (28_500, 10_000, 0)])
-        res = alertas_retencion(df, [GASTO], [iva_col], [], [rete_iva], LISTADO, {})
+        res = alertas_retencion(df, [GASTO], [iva_col], [], [rete_iva], LISTADO)
         self.assertEqual(res["RETEIVA"].tolist(), [28_500, 10_000, 0])
         self.assertEqual(res["% RETEIVA"].tolist(), ["15,00 %", "15,00 %", ""])
         self.assertEqual(res["DETALLE RETEIVA"].tolist(), ["ReteIVA (15%)", "ReteIVA (15%)", ""])

@@ -14,6 +14,7 @@ from openpyxl.utils import get_column_letter
 from core.errors import ErrorSistema, ErrorUsuario, Reportador, logger
 from shared.cuentas import nombre_cuenta, ordenar_por_prefijos
 from shared.dataframes import a_numero
+from shared.fechas import a_fecha
 from shared.excel_io import escritor_excel, leer_excel
 from shared.texto import clave_columna, limpiar_codigo
 from shared.totales import MARCA_TOTALES, agregar_fila_totales_ws
@@ -104,17 +105,6 @@ def _derivar_tipo_numero(serie: pd.Series) -> Tuple[pd.Series, pd.Series]:
     """'FC-00123' / 'FC 123' -> ('FC', '00123')."""
     partes = limpiar_codigo(serie).str.upper().str.extract(r"^\s*([A-Z]+)?[\s\-_/.#]*(.*)$")
     return partes[0].fillna(TIPO_GENERICO).replace("", TIPO_GENERICO), partes[1].fillna("").str.strip()
-
-
-def _a_fecha(serie: pd.Series) -> pd.Series:
-    if pd.api.types.is_datetime64_any_dtype(serie):
-        return serie
-    seriales = pd.to_numeric(serie, errors="coerce")
-    fechas = pd.to_datetime(serie.where(seriales.isna()), errors="coerce", dayfirst=True, format="mixed")
-    es_serial = seriales.between(1, 2958465)
-    if es_serial.any():
-        fechas[es_serial] = pd.to_datetime(seriales[es_serial], unit="D", origin="1899-12-30")
-    return fechas
 
 
 class TransformadorMovimientos(Reportador):
@@ -332,7 +322,7 @@ class TransformadorMovimientos(Reportador):
 
     @staticmethod
     def _fecha_a_partes(df, serie):
-        fechas = _a_fecha(serie)
+        fechas = a_fecha(serie)
         df["AÑO"] = fechas.dt.year.astype("Int64")
         df["MES"] = fechas.dt.month.astype("Int64")
         df["DIA"] = fechas.dt.day.astype("Int64")

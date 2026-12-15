@@ -80,7 +80,7 @@ def _impuesto_token(mapa, claves, nits):
 def marcar_novedades_token(df, filtro_grupo):
     """Marca personales, aplica el filtro de grupo, elimina Application Response y marca duplicados / sin Num.Ext.
 
-    Devuelve (df, es_personales, mask_ignorar, cantidad_duplicados).
+    Devuelve (df, es_personales, cantidad_duplicados).
     """
     df['Novedad'] = ''
     personales = es_personal(df)
@@ -109,17 +109,14 @@ def marcar_novedades_token(df, filtro_grupo):
     duplicados = mascara_duplicados(df['Num.Ext'], df[col_nit] if col_nit else None)
     df.loc[duplicados & (df['Novedad'] == ''), 'Novedad'] = 'DIAN - DUPLICADO'
 
-    mask_ignorar = contiene(df[col_doc], 'application response') if col_doc else pd.Series(False, index=df.index)
-
     sin_num = df['Num.Ext'].fillna('').astype(str).str.strip() == ''
     df.loc[sin_num & (df['Novedad'] == ''), 'Novedad'] = 'DIAN - Sin Num.Ext'
-    return df, personales, mask_ignorar, int(duplicados.sum())
+    return df, personales, int(duplicados.sum())
 
 
-def construir_resultado(df, personales, mask_ignorar):
-    df_proc = df[~mask_ignorar]
-    col_concepto = 'TIPO-DETALLE' if 'TIPO-DETALLE' in df_proc.columns else 'CONCEPTO'
-    res = df_proc[~personales[~mask_ignorar]][['Prefijo', 'BASE', 'Num.Ext', col_concepto]]
+def construir_resultado(df, personales):
+    col_concepto = 'TIPO-DETALLE' if 'TIPO-DETALLE' in df.columns else 'CONCEPTO'
+    res = df[~personales][['Prefijo', 'BASE', 'Num.Ext', col_concepto]]
     return res.rename(columns={col_concepto: 'TIPO-DETALLE'})
 
 

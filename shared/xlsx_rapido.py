@@ -94,11 +94,6 @@ class LibroXlsx:
                                         f'xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" '
                                         f'applyBorder="1"{aplica}{cuerpo}')
 
-    def dxf(self, fragmento: str) -> int:
-        p = self._p
-        pre = (lambda x: re.sub(r"<(/?)(\w)", rf"<\1{p}\2", x)) if p else (lambda x: x)
-        return self._agregar("dxfs", pre(fragmento))
-
     # ---------------------------------------------------------------- hojas
     def escribir_hoja(self, nombre: str, partes: Iterable[str]) -> None:
         """Reemplaza la hoja `nombre` (o la agrega al final) con el XML de worksheet dado por partes."""

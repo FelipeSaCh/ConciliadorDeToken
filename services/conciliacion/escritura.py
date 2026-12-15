@@ -14,7 +14,7 @@ from services.conciliacion.alertas import (
     COL_ALERTAS, COL_DETALLE_RET, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, COL_DETALLE_RETEIVA, COL_TARIFA_RET, COL_TARIFA_RETEIVA, diccionario_autorretenedores,
 )
 from shared.excel_io import escritor_excel
-from shared.texto import VALORES_NULOS, normalizar_nit
+from shared.texto import VALORES_NULOS, es_nota_credito, normalizar_nit
 from shared.totales import agregar_fila_totales_ws, quitar_filas_totales_ws
 
 COLUMNAS_INYECTADAS = [
@@ -37,7 +37,6 @@ NOMBRES_EXCLUSIVOS = NOMBRES_INYECTADOS - {'BASE', 'IVA'}
 
 COLOR_MOTIVOS = {
     'DIAN - Gasto Personal': 'FFCCFF',
-    'DIAN - Application Response (Evento)': 'D9D9D9',
     'DIAN - Sin Num.Ext': 'F2DCDB',
     'CONT - Sin Num.Ext': 'F2DCDB',
     'DIAN - Sin Pareja en Contabilidad': 'FFF2CC',
@@ -189,7 +188,9 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
     vacio = {}
     max_col = ws.max_column
     filas = []
-    clave_cols = range(ws.min_column - 1, ws.min_column + 5) if max_col >= 6 else ()
+    # Columnas A-F, como pandas (lee desde la columna A aunque esté vacía): antes se usaba min_column y con la
+    # columna A vacía la lectura y la escritura no coincidían en qué fila era un registro
+    clave_cols = range(6) if max_col >= 6 else ()
     idx = 0
     for r in range(header_row + 1, ws.max_row + 1):
         valores = [ws.cell(row=r, column=c).value for c in range(1, max_col + 1)]
@@ -330,7 +331,7 @@ def _formatear_dian_vs_cont(ws, df, res):
         fill = fills.setdefault(color, _fill(color))
 
         tipo_doc = ws.cell(row=r, column=ci['Tipo de documento']).value if ci['Tipo de documento'] else ''
-        font = FONT_ROJA if 'nota de crédito electrónica' in str(tipo_doc).strip().lower() else FONT_NORMAL
+        font = FONT_ROJA if es_nota_credito(tipo_doc) else FONT_NORMAL
 
         for c in range(1, max_col + 1):
             cell = ws.cell(row=r, column=c)

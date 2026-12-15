@@ -35,7 +35,6 @@ DEFAULT_SHEET_NAMES = {
     "contabilidad": "contabilidad",
     "terceros": "TERCEROS",
     "aud_comp": "AUD-COMP",
-    "autorretenedores": "AUTORRETENEDORES",
     "Aud_dc": "AUDITORIA DE DEVOLUCIONES",
 }
 
@@ -50,6 +49,9 @@ SHEET_LABELS = {
 SHEET_ORDER = ["principal", "contabilidad", "terceros", "aud_comp", "Aud_dc"]
 TOKEN_SHEETS = ("principal", "contabilidad", "terceros")
 OPTIONAL_SHEETS = ["contabilidad", "terceros", "Aud_dc"]
+
+# Columnas mínimas del Token de la DIAN (reconocimiento de la hoja y validación del formateo)
+COLUMNAS_TOKEN_REQUERIDAS = ('NIT Emisor', 'NIT Receptor', 'Grupo', 'Prefijo', 'Folio', 'Total', 'IVA')
 
 ORDEN = ['Tipo de documento', 'CUFE/CUDE', 'Folio', 'Prefijo', 'Num.Ext', 'Divisa', 'Forma de Pago',
          'Medio de Pago', 'Fecha Emisión', 'Fecha Recepción', 'NIT Emisor', 'Nombre Emisor',
@@ -86,11 +88,6 @@ DUPLICADO_FILL_COLOR = "FF6B6B"
 
 PREVIEW_MAX_ROWS = 300
 PREVIEW_MAX_COLS = 60
-
-# Interruptor del módulo de perfil tributario (tipo de contribuyente, periodicidad IVA, reteIVA).
-# Desactivado: la auditoría asume que la empresa es agente de retención en la fuente y solo valida retefuente.
-# Ver PROPUESTA_PERFIL_TRIBUTARIO.txt
-PERFIL_TRIBUTARIO_ACTIVO = False
 
 CATEGORY_COLORS = {
     "iva": "#EB6425",
@@ -209,40 +206,6 @@ TARIFA_RETEIVA = 0.15
 TOLERANCIA_RELATIVA = 0.001  # 0,1 % del valor de la factura (se usa el mayor entre esto y UMBRAL_TOLERANCIA)
 TARIFA_MAXIMA_IVA = 0.19
 ALERTA_FILL_COLOR = "F8CBAD"
-
-# Perfil tributario de la empresa auditada (se guarda por NIT)
-ARCHIVO_PERFILES = BASE_DIR / "perfiles_empresas.json"
-TIPOS_CONTRIBUYENTE = {  # tipo: (agente de retención en la fuente, agente de retención de IVA)
-    "Persona jurídica (ordinaria)": (True, False),
-    "Agente de retención de IVA designado por la DIAN": (True, True),
-    "Gran contribuyente": (True, True),
-    "Entidad estatal": (True, True),
-    "Persona natural agente de retención": (True, False),
-    "Persona natural no agente de retención": (False, False),
-    "Régimen SIMPLE de tributación": (False, False),
-}
-PERIODICIDADES_IVA = ("Bimestral", "Cuatrimestral", "No responsable de IVA")
-
-INFO_TIPOS_CONTRIBUYENTE = (
-    "Define qué retenciones debe practicar la empresa auditada:\n\n"
-    "• Persona jurídica (ordinaria): retiene en la fuente (renta). No practica reteIVA salvo designación.\n\n"
-    "• Agente de retención de IVA designado por la DIAN: retefuente + reteIVA (15 % del IVA) "
-    "a responsables de IVA (art. 437-2 E.T.).\n\n"
-    "• Gran contribuyente: retefuente + reteIVA. No retiene IVA a otros grandes contribuyentes.\n\n"
-    "• Entidad estatal: retefuente + reteIVA.\n\n"
-    "• Persona natural agente de retención: comerciante con patrimonio o ingresos del año anterior "
-    "superiores a 30.000 UVT (art. 368-2 E.T.). Retiene en la fuente.\n\n"
-    "• Persona natural no agente de retención: por debajo de ese tope. No practica retenciones.\n\n"
-    "• Régimen SIMPLE: no practica retención en la fuente, salvo pagos laborales (art. 911 E.T.).\n\n"
-    "Los proveedores registrados en Autorretenedores no se les exige retención en la fuente."
-)
-INFO_PERIODICIDAD_IVA = (
-    "Define el término para tomar el IVA descontable (art. 496 E.T.):\n\n"
-    "• Bimestral: periodo de causación o uno de los tres bimestres siguientes.\n\n"
-    "• Cuatrimestral: periodo de causación o el cuatrimestre siguiente.\n\n"
-    "• No responsable de IVA: el IVA pagado es mayor valor del costo o gasto; "
-    "si aparece en cuentas de IVA descontable se genera alerta."
-)
 
 # Parámetros tributarios editables desde la app (UVT y bases mínimas). Los valores de arriba son los de fábrica.
 ARCHIVO_PARAMETROS = CARPETA_AUTORRETENEDORES / "parametros_tributarios.json"
@@ -393,20 +356,5 @@ GUIA_ALERTAS = (
      (
          ("ReteIVA distinta al 15 % del IVA", "Se retuvo IVA, pero no es el 15 % del IVA de la factura.",
           "Valor de reteIVA mal calculado."),
-     )),
-    ("Perfil tributario (hoy desactivado: no aparecen)",
-     "Dependen del tipo de contribuyente y de la periodicidad de IVA de la empresa.",
-     (
-         ("IVA descontable en empresa no responsable de IVA",
-          "La empresa no es responsable de IVA y registra IVA descontable.", "Ese IVA es mayor valor del costo o gasto."),
-         ("IVA descontable fuera del término (art. 496 E.T.)",
-          "El IVA se tomó después del periodo permitido (bimestral: 3 bimestres siguientes; cuatrimestral: el siguiente).",
-          "El IVA ya no se puede descontar."),
-         ("Retención practicada sin ser agente de retención",
-          "La empresa no está obligada a retener y registró retenciones.", "Retención indebida."),
-         ("Sin reteIVA: agente de IVA y proveedor con IVA",
-          "La empresa es agente de retención de IVA, el proveedor cobró IVA y no se retuvo el 15 %.", "ReteIVA omitida."),
-         ("ReteIVA practicada sin ser agente de retención de IVA",
-          "Se retuvo IVA sin que la empresa esté obligada.", "Retención indebida."),
      )),
 )

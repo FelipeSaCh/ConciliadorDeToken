@@ -216,11 +216,6 @@ class GestorAutorretenedores:
         col_nombre = cls.columna_nombre(datos)
         return [cls._desde_json(d, col_nombre) for d in datos]
 
-    @classmethod
-    def obtener_columnas(cls, datos=None):
-        datos = cls._cargar_datos() if datos is None else datos
-        return list(datos[0].keys()) if datos else [COL_NIT, COL_NOMBRE, COL_RESOLUCION, COL_FECHA, COL_COMENTARIO]
-
     # ------------------------------------------------------------ escritura
     @classmethod
     def agregar(cls, registro):
@@ -313,8 +308,3 @@ class GestorAutorretenedores:
         except (OSError, ValueError) as e:
             logger.warning(f"Tampoco se pudo leer la copia local de autorretenedores: {e}")
             return [], 'sin listado'
-
-
-    @classmethod
-    def ruta_archivo(cls):
-        return cls.ARCHIVO_DATOS

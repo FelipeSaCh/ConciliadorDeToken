@@ -45,7 +45,7 @@ Layered packages. Imports go downward only: `ui` → `services` → `data` / `sh
 | `services/token_service.py` | `FormateadorToken`: rebuilds the Token sheet's computed columns (`CONCEPTO, TERCERO, TIPO, TIPO-DETALLE, BASE, Num.Ext`) from the Contabilidad/Terceros sheets. The engine **always** re-runs it first. |
 | `services/movimientos_service.py` | `TransformadorMovimientos`: pivots raw ledger movement sheets into `MOVS_AUD` (one column per account, called "serial"). |
 | `services/reportes/` | IVA report (sheet + PDF via reportlab) and the PDF error memo (`acta_errores`). |
-| `data/` | Repositories for shared editable data: autorretenedores listing (JSON), tax parameters / account categories / withholding concepts (JSON), withholding table (`TABLA_DE_RETENCIONES.xlsx`), per-company profile. `data/almacen.py` (`leer_json`, `guardar_json`) holds the server → local pattern; use it for any new shared JSON. |
+| `data/` | Repositories for shared editable data: autorretenedores listing (JSON), tax parameters / account categories / withholding concepts (JSON), withholding table (`TABLA_DE_RETENCIONES.xlsx`). `data/almacen.py` (`leer_json`, `guardar_json`) holds the server → local pattern; use it for any new shared JSON. |
 | `shared/` | Helpers: Excel IO, header/NIT/Num.Ext normalization, PUC account classification, sheet auto-detection (`hojas.resolver_hojas`), totals rows, hand-typed dates (`fechas`). `shared/archivos.py` (`escritura_atomica`, `guardar_json_atomico`, `bloqueo`, `respaldar`) is the only place that writes files safely, and it has no project imports, because `publicar.py` uses it too. |
 | `ui/` | Tkinter app. `app.py` holds the sidebar `NAVEGACION` (pages in `ui/pages/`). `worker.EjecutorSegundoPlano` runs services in a thread and sends callbacks to the UI thread through a queue. `dialogs.py` holds the parameter editors. |
 | `actualizador.py` | Auto-update check against the network share (installed mode only). |
@@ -85,9 +85,8 @@ rules) **→ 4 Conciliar**.
   - Logs go to `<BASE_DIR>/logs/conciliador.log`.
 - **Untracked required assets.** `.gitignore` excludes `*.xlsx` and `puc.json`. So `assets/TABLA_DE_RETENCIONES.xlsx`
   and `assets/puc.json` are **not in git**, but both the app and the tests need them. Do not delete them.
-- `PERFIL_TRIBUTARIO_ACTIVO = False`: the company-tax-profile module (contributor type, IVA periodicity, reteIVA
-  obligation) is switched off. With it off, the code assumes the company is a withholding agent. Keep the
-  profile-dependent code paths behind this flag.
+- The company-tax-profile module (contributor type, IVA periodicity) was removed in December 2026. The engine
+  assumes the company is a withholding agent; it is in git history if it is ever needed again.
 - Withholding logic (`services/conciliacion/alertas.py`):
   - Minimum base = UVT of the voucher's year × UVT count of its table row, adjusted to the vigencia in force on the
     voucher date (`parametros_repo.uvt_en_fecha`).

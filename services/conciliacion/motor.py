@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from core.config import PERFIL_TRIBUTARIO_ACTIVO, TOKEN_SHEETS
+from core.config import TOKEN_SHEETS
 from core.errors import ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
 from data import tabla_retenciones_repo
 from data.autorretenedores_repo import GestorAutorretenedores
@@ -11,7 +11,9 @@ from shared.excel_io import cargar_hoja_encabezado_variable, hojas_de, respaldo_
 from shared.hojas import resolver_hojas
 from shared.totales import quitar_fila_totales
 from services.conciliacion import preparacion as prep
-from services.conciliacion.alertas import alertas_retencion, diccionario_autorretenedores, tipo_alerta
+from services.conciliacion.alertas import (
+    SEPARADOR_ALERTAS, alertas_retencion, diccionario_autorretenedores, tipo_alerta,
+)
 from services.conciliacion.emparejamiento import NOVEDAD_CEROS, unificar_dian_vs_cont
 from services.conciliacion.escritura import escribir_resultados
 from services.token_service import FormateadorToken
@@ -21,7 +23,7 @@ class ConciliadorAuditoria(Reportador):
     def __init__(self, file_path, sheet_names, seriales_iva=None, seriales_base=None,
                  seriales_base2=None, seriales_ret=None, seriales_iva_dc=None,
                  seriales_base_dc=None, seriales_base2_dc=None, filtro_grupo="Ambos", progress_callback=None,
-                 seriales_reteiva=None, perfil=None):
+                 seriales_reteiva=None):
         self.file_path = Path(file_path)
         self.sheet_names = dict(sheet_names)
         self.progress_callback = progress_callback
@@ -30,7 +32,6 @@ class ConciliadorAuditoria(Reportador):
         self.seriales_base2 = seriales_base2 or []
         self.seriales_ret = seriales_ret or []
         self.seriales_reteiva = seriales_reteiva or []
-        self.perfil = (perfil or {}) if PERFIL_TRIBUTARIO_ACTIVO else {}
         self.seriales_iva_dc = seriales_iva_dc or []
         self.seriales_base_dc = seriales_base_dc or []
         self.seriales_base2_dc = seriales_base2_dc or []
@@ -93,23 +94,20 @@ class ConciliadorAuditoria(Reportador):
             self._reportar("Sin columnas de retefuente marcadas: se omite la validación de retención en la fuente.")
         if not self.seriales_reteiva:
             self._reportar("Sin columnas de reteIVA marcadas: se omite la validación de reteIVA.")
-        if not PERFIL_TRIBUTARIO_ACTIVO:
-            self._reportar("Validando retención en la fuente vs. autorretenedores...")
-        else:
-            self._reportar(f"Validando retenciones según perfil: {self.perfil.get('tipo') or 'sin definir'}...")
+        self._reportar("Validando retención en la fuente vs. autorretenedores...")
         reglas = tabla_retenciones_repo.cargar()
         self._reportar(f"  Tabla de retenciones: {len(reglas)} concepto(s) revisado(s)" if reglas
                        else "  Tabla de retenciones no disponible: no se revisan retenciones.")
         res = alertas_retencion(
             df_aud_comp, self.seriales_base, self.seriales_iva, self.seriales_ret, self.seriales_reteiva,
-            diccionario_autorretenedores(df_autorretenedores), self.perfil, reglas_tabla=reglas,
+            diccionario_autorretenedores(df_autorretenedores), reglas_tabla=reglas,
         )
         for aviso in res.attrs.get('avisos', []):
             self._reportar(f"  {aviso}")
         df_res_auditoria[res.columns] = res
 
     def _reportar_alertas(self, alertas):
-        textos = alertas[alertas != ''].str.split(' / ').explode()
+        textos = alertas[alertas != ''].str.split(SEPARADOR_ALERTAS).explode()
         conteo = textos.map(lambda t: tipo_alerta(t) or t.split(':')[0]).value_counts()
         for texto, cantidad in conteo.items():
             self._reportar(f"  Alerta - {texto}: {cantidad}")
@@ -145,10 +143,10 @@ class ConciliadorAuditoria(Reportador):
         nombre_dc = self.sheet_names.get('Aud_dc')
         df_aud_dc = self._cargar_devoluciones(nombre_dc, hojas)
 
-        df_token, personales, mask_ignorar, n_duplicados = prep.marcar_novedades_token(df_token, self.filtro_grupo)
+        df_token, personales, n_duplicados = prep.marcar_novedades_token(df_token, self.filtro_grupo)
         self._reportar(f"Se detectaron {n_duplicados} registros duplicados en Token (excluyendo Personales)")
         mapas_impuestos = prep.mapas_impuestos(df_token)
-        df_resultado = prep.construir_resultado(df_token, personales, mask_ignorar)
+        df_resultado = prep.construir_resultado(df_token, personales)
         df_auditoria = prep.construir_auditoria(df_token)
 
         self._reportar("Procesando hoja de auditoría de comprobantes...")
@@ -162,7 +160,7 @@ class ConciliadorAuditoria(Reportador):
             df_auditoria, df_aud_comp, df_res_auditoria, df_autorretenedores,
             df_aud_dc=df_aud_dc, seriales_iva_dc=self.seriales_iva_dc,
             seriales_base_dc=self.seriales_base_dc, seriales_base2_dc=self.seriales_base2_dc,
-            mapa_otros_imp=mapas_impuestos, perfil=self.perfil,
+            mapa_otros_imp=mapas_impuestos,
         )
         n_ceros = int(res.df_completo['Novedad'].astype(str).str.contains(NOVEDAD_CEROS, regex=False).sum())
         if n_ceros:

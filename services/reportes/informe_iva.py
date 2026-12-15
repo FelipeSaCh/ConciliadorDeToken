@@ -8,8 +8,9 @@ from openpyxl.utils import get_column_letter
 
 from core.errors import ErrorSistema, ErrorUsuario, Reportador, logger
 from shared.dataframes import a_numero, buscar_columna, es_personal
-from shared.texto import MESES_ES, nombre_archivo_seguro, normalizar_ascii
+from shared.texto import MESES_ES, es_nota_credito as _es_nota_credito, nombre_archivo_seguro, normalizar_ascii
 from shared.excel_io import guardar_libro_openpyxl
+from shared.fechas import a_fecha
 from shared.totales import quitar_fila_totales
 
 GRUPOS_VALIDOS = {"Emitido", "Recibido"}
@@ -29,8 +30,8 @@ def es_tipo_por_defecto(tipo_doc):
 
 
 def es_nota_credito(tipo_doc):
-    t = normalizar_ascii(tipo_doc)
-    return "credito" in t or "ajuste" in t
+    """Para el IVA, la nota de ajuste (del documento soporte) también resta como una nota crédito."""
+    return _es_nota_credito(tipo_doc) or "ajuste" in normalizar_ascii(tipo_doc)
 
 
 def etiqueta_saldo(valor):
@@ -130,7 +131,7 @@ class GeneradorInformeIVA(Reportador):
         col_fecha = buscar_columna(df.columns, "fecha emisión", "fecha emision", "fecha_emision")
         if not col_fecha:
             return ""
-        fechas = pd.to_datetime(df[col_fecha], errors="coerce", dayfirst=True).dropna()
+        fechas = a_fecha(df[col_fecha]).dropna()
         if fechas.empty:
             return ""
         meses = [MESES_ES[m] for m in sorted(fechas.dt.month.unique()) if m in MESES_ES]
