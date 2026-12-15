@@ -8,7 +8,7 @@ from pathlib import Path
 from tests.base import PruebaBase
 
 from data.autorretenedores_repo import COL_COMENTARIO, COL_FECHA, COL_NIT, GestorAutorretenedores
-from services.conciliacion.alertas import tratamiento_listado
+from motor_auditor.conciliacion.alertas import tratamiento_listado
 
 
 def _ruta():

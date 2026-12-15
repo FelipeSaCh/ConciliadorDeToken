@@ -1,42 +1,53 @@
+"""Configuración de la aplicación de escritorio: rutas, modo portable, servidor y textos de interfaz.
+
+Las reglas de negocio vienen de la librería (motor_auditor.constantes) y se re-exportan aquí."""
 import sys
 from pathlib import Path
 
+from motor_auditor.constantes import *  # noqa: F401,F403
 from version import __version__
 
 APP_NAME = "Conciliador DIAN vs Contabilidad"
+
 APP_VERSION = __version__
 
 # Versión portable: programa compilado que no fue instalado (sin el desinstalador de Inno Setup junto al .exe), o
 # carpeta datos\portable.txt junto al programa (pruebas). Usa solo sus datos en datos\, sin servidor.
 CARPETA_PROGRAMA = Path(sys.argv[0]).resolve().parent
+
 CARPETA_PORTABLE = CARPETA_PROGRAMA / "datos"
+
 COMPILADO = "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
+
 PORTABLE = (CARPETA_PORTABLE / "portable.txt").exists() or (
     COMPILADO and not any(CARPETA_PROGRAMA.glob("unins*.exe")))
+
 CLAVE_PORTABLE_SHA256 = "030d20733c28e882f51b7bca213ec630e1f3b1b78280b47938f504be7f82421b"  # SHA-256 de SAL_CLAVE_PORTABLE + contraseña
+
 SAL_CLAVE_PORTABLE = "Auditor-ACT-portable"
+
 INTENTOS_CLAVE_PORTABLE = 3
 
 BASE_DIR = CARPETA_PORTABLE if PORTABLE else Path.home() / "ConciliadorDIAN"
+
 LOG_DIR = BASE_DIR / "logs"
+
 LOG_FILE = LOG_DIR / "conciliador.log"
+
 # Copia del libro del usuario antes de cada guardado (el programa reemplaza el archivo): últimas N por libro
 CARPETA_RESPALDOS = BASE_DIR / "respaldos"
+
 RESPALDOS_POR_LIBRO = 5
+
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+
 ICON_FILE = ASSETS_DIR / "icon.ico"
 
 CARPETA_SERVIDOR = Path(r"\\SRV-CONTAB\Servidor de Archivos\2025 SERVIDOR\APLICATIVO FELIPE\Documentos_auditor")
-CARPETA_AUTORRETENEDORES = CARPETA_PORTABLE if PORTABLE else CARPETA_SERVIDOR
-ARCHIVO_AUTORRETENEDORES = "autorretenedores.json"
 
-DEFAULT_SHEET_NAMES = {
-    "principal": "Token",
-    "contabilidad": "contabilidad",
-    "terceros": "TERCEROS",
-    "aud_comp": "AUD-COMP",
-    "Aud_dc": "AUDITORIA DE DEVOLUCIONES",
-}
+CARPETA_AUTORRETENEDORES = CARPETA_PORTABLE if PORTABLE else CARPETA_SERVIDOR
+
+ARCHIVO_AUTORRETENEDORES = "autorretenedores.json"
 
 SHEET_LABELS = {
     "principal": "Hoja Principal (Token)",
@@ -47,173 +58,26 @@ SHEET_LABELS = {
 }
 
 SHEET_ORDER = ["principal", "contabilidad", "terceros", "aud_comp", "Aud_dc"]
-TOKEN_SHEETS = ("principal", "contabilidad", "terceros")
+
 OPTIONAL_SHEETS = ["contabilidad", "terceros", "Aud_dc"]
 
-# Columnas mínimas del Token de la DIAN (reconocimiento de la hoja y validación del formateo)
-COLUMNAS_TOKEN_REQUERIDAS = ('NIT Emisor', 'NIT Receptor', 'Grupo', 'Prefijo', 'Folio', 'Total', 'IVA')
-
-ORDEN = ['Tipo de documento', 'CUFE/CUDE', 'Folio', 'Prefijo', 'Num.Ext', 'Divisa', 'Forma de Pago',
-         'Medio de Pago', 'Fecha Emisión', 'Fecha Recepción', 'NIT Emisor', 'Nombre Emisor',
-         'NIT Receptor', 'Nombre Receptor', 'BASE', 'IVA', 'BASE_2', 'Total', 'Estado', 'Grupo']
-
-COLUMNAS_DIAN_VS_CONT = [
-    'Tipo de documento', 'CUFE/CUDE', 'Folio', 'Prefijo', 'Num.Ext', 'Divisa', 'Fecha',
-    'Forma de Pago', 'Medio de Pago', 'Fecha Emisión', 'Fecha Recepción', 'NIT Emisor',
-    'Nombre Emisor', 'NIT Receptor', 'Nombre Receptor', 'BASE', 'IVA', 'BASE_2', 'Total', 'Estado', 'Grupo'
-]
-
-COLUMNAS_EXCLUIDAS_AUD_COMP = ['Tipo', 'Número', 'Num.Ext', 'Fecha', 'Nit/C.C.', 'Tercero', 'Detalle', 'Sumas', 'IVA', 'BASE', "TIPO", "NUMERO", "CHEQ.NO",
-                               "NO.EXT", "AÑO", "MES", "DIA", "NIT", "TERCERO", "SUC.PTO", "DOCRELA", "CCOSTO", "SCCOSTO", "DETALLE", "Unnamed: 17",
-                               "ELABORO", "REF1", "REF2", "REF3", "REF4", "No. AUTORIZACION(DATAFONO)",
-                               # Columnas que inyecta la conciliación (re-procesos): nunca son seriales
-                               "AUTORRETENCION", "BASE_2", "OTROS IMPUESTOS", "RETENCIONES", "RETEFUENTE", "RETEIVA", "ALERTA TRIBUTARIA",
-                               "% RETENCION", "DETALLE RETENCION", "% RETEIVA", "DETALLE RETEIVA", "ALERTA"]
-
-# Tributos que suman al total de la factura vs. retenciones (informativas, no suman)
-COLUMNAS_TRIBUTOS = [
-    "ICA", "IC", "INC", "Timbre", "INC Timbre", "INC Bolsas", "IN Carbono",
-    "IN Combustibles", "IC Datos", "ICL", "INPP", "IBUA", "ICUI",
-]
-COLUMNAS_RETENCIONES = ["Rete IVA", "Rete Renta", "Rete ICA"]
-COLUMNAS_OTROS_IMPUESTOS = COLUMNAS_TRIBUTOS + COLUMNAS_RETENCIONES
-IMPUESTOS_ADICIONALES = {"OTROS IMPUESTOS": COLUMNAS_TRIBUTOS, "RETENCIONES": COLUMNAS_RETENCIONES}
-
-OUTPUT_SHEETS_TO_HIDE = ['Resultados', 'auditoria', 'resultados-auditoria']
-
-UMBRAL_TOLERANCIA = 50.0
-
-RED_FILL_COLOR = "FFC7CE"
-DUPLICADO_FILL_COLOR = "FF6B6B"
-
 PREVIEW_MAX_ROWS = 300
+
 PREVIEW_MAX_COLS = 60
 
-CATEGORY_COLORS = {
-    "iva": "#EB6425",
-    "base": "#16A34A",
-    "base2": "#33EAEA",
-    "autorretenedor": "#cc99ff",
-    "reteiva": "#F472B6",
-}
 CATEGORIAS_EXCLUYENTES = tuple(c for c in ("iva", "base", "autorretenedor", "reteiva") if c in CATEGORY_COLORS)
 
-PUC_FILE = ASSETS_DIR / "puc.json"  # código y nombre de cuenta
-
-# Preselección automática de seriales por PUC: gana el prefijo más largo entre "incluir" y "excluir".
-REGLAS_CATEGORIAS_PUC = {
-    "iva": {
-        "incluir": ("240811", "240813", "240814", "240815", "240816", "135530",  # IVA descontable
-                    "240802", "240804", "240805"),  # IVA en devoluciones en compras/servicios/gastos
-        "excluir": (),
-    },
-    "base": {
-        "incluir": ("14", "15", "16", "1705", "1710", "51", "52", "530505", "530515", "61", "62", "71", "73", "74",
-                    "510551", "520551"),  # dotación a trabajadores: compra a terceros (prima sobre la exclusión de nómina)
-        "excluir": (
-            "1410", "1430", "1499",                                   # producción interna / provisiones
-            "1592", "1596", "1597", "1598", "1599", "1698", "1699",   # depreciaciones, amortizaciones, provisiones
-            "171076",                                                  # impuesto diferido
-            "5105", "5205",                                            # gastos de personal (nómina)
-            "5115", "5215",                                            # impuestos (incluye IVA llevado al gasto)
-            "5125", "5225",                                            # contribuciones y afiliaciones
-            "5160", "5165", "5260", "5265",                            # depreciaciones y amortizaciones
-            "5196", "5296", "5199", "5299", "5270", "5275",            # seguridad social, provisiones, otros
-            "7305",                                                    # sueldos (CIF)
-        ),
-    },
-    "autorretenedor": {
-        "incluir": ("2365",),
-        "excluir": ("236505", "236510", "236545", "236555", "236565", "236575", "236590", "236599"),
-        # laborales, dividendos, loterías, ingresos del exterior, timbre, autorretenciones, CREE, pagos
-    },
-    "reteiva": {"incluir": ("2367",), "excluir": ()},
-}
-JERARQUIA_SERIALES = ["2408", "5315", "15", "62", "51", "52", "53", "72", "2365", "2367", "2368", "2205", "2335"]
-
-CARACTERES_ESPECIALES = [
-    ' ', '-', '_', '.', ',', ';', ':', '/', '\\', '|',
-    '!', '"', '#', '$', '%', '&', '(', ')', '=', '?',
-    '¡', '¿', '+', '*', '~', '{', '}', '[', ']', '^',
-    '`', '´', "'", '<', '>', '@'
-]
-
-# Retención en la fuente (renta): UVT por año y bases mínimas en UVT por vigencia
-UVT_POR_ANIO = {2024: 47065, 2025: 49799, 2026: 52374}
-BASES_MINIMAS_RETENCION_UVT = (  # (vigente desde, {concepto: UVT})
-    ("2000-01-01", {"compras": 27, "servicios": 4, "arrendamientos": 27, "honorarios": 0, "combustibles": 0,
-                    "agropecuario": 92}),
-    ("2025-06-01", {"compras": 10, "servicios": 2, "arrendamientos": 10, "honorarios": 0, "combustibles": 0,
-                    "agropecuario": 70}),  # Dcto. 572/2025
-    ("2026-05-08", {"compras": 27, "servicios": 4, "arrendamientos": 27, "honorarios": 0, "combustibles": 0,
-                    "agropecuario": 92}),  # Suspensión C.E.
-    ("2026-07-01", {"compras": 10, "servicios": 2, "arrendamientos": 10, "honorarios": 0, "combustibles": 0,
-                    "agropecuario": 70}),  # Revocatoria suspensión (Auto C.E. 02-jun-2026)
-)
-CONCEPTO_RETENCION_POR_CUENTA = {  # prefijo de la cuenta de gasto/costo -> concepto; resto = compras
-    "5110": "honorarios", "5210": "honorarios", "7310": "honorarios",
-    "5120": "arrendamientos", "5220": "arrendamientos", "7320": "arrendamientos",
-    "519535": "combustibles", "529535": "combustibles",
-    "170510": "honorarios", "170525": "arrendamientos", "170540": "servicios", "530515": "servicios",
-    "5135": "servicios", "5235": "servicios", "7335": "servicios",
-    "519560": "servicios", "529560": "servicios",  # casino y restaurante
-    # Mixtas (repuestos/materiales o mano de obra): "sin retención" con base de compras, "bajo base" con la de servicios
-    "5145": "mixto", "5245": "mixto", "5150": "mixto", "5250": "mixto", "7345": "mixto",
-}
-CONCEPTO_POR_CUENTA_RETENCION = {  # subcuenta 2365 usada -> concepto (prima sobre la cuenta de gasto)
-    "236515": "honorarios", "236520": "honorarios", "236525": "servicios", "236530": "arrendamientos",
-    "236540": "compras", "236540004": "combustibles",
-}
-# Comentario del listado de autorretenedores -> tratamiento en las alertas de retención (gana la primera coincidencia).
-#   no_sujeto: no se exige retención | agropecuario: base mínima y tarifa de productos agropecuarios
-#   tarifa_reducida: se compara con la tarifa de la cuenta usada | observacion: solo informa (revisión manual)
-TRATAMIENTOS_LISTADO = (
-    ("AUTORRET", "no_sujeto", "es autorretenedor: él mismo se practica la retención en la fuente"),
-    ("SIMPLE", "no_sujeto", "pertenece al régimen SIMPLE: no se le practica retención en la fuente (art. 911 E.T.)"),
-    ("PATRIMONIO", "no_sujeto", "es un patrimonio autónomo: la retención la maneja la sociedad fiduciaria"),
-    ("FIDEICOMISO", "no_sujeto", "es un fideicomiso (patrimonio autónomo): la retención la maneja la sociedad fiduciaria"),
-    ("ABSTEN", "no_sujeto", "pidió abstenerse de practicar retención; conserve el soporte de esa solicitud"),
-    ("NO SUJETO", "no_sujeto", "está marcado como no sujeto a retención"),
-    ("NO CONTRIBUYENTE", "no_sujeto", "está marcado como no contribuyente del impuesto de renta"),
-    ("NO APLICA POR", "no_sujeto", "está marcado como 'no aplica' por la norma citada en el listado; conserve el soporte"),
-    ("AGRICOLA", "agropecuario", "vende productos agropecuarios sin procesamiento industrial: tienen base mínima y "
-                                 "tarifa propias (1,5 %)"),
-    ("ZESE", "tarifa_reducida", "pertenece al régimen especial ZESE: según el año de permanencia la retención puede ser "
-                                "0 % o el 50 % de la tarifa general"),
-    ("ZOMAC", "tarifa_reducida", "es sociedad ZOMAC: su tarifa de renta es reducida y la retención se aplica en esa proporción"),
-    ("50%", "tarifa_reducida", "pidió que se le aplique el 50 % de la tarifa de retención"),
-    ("LEY 1819", "observacion", "se acoge a la Ley 1819 de 2016: si es persona natural que no contrata 2 o más trabajadores, la retención se calcula con la "
-                                "tabla del art. 383 E.T.; eso no significa que no se le retenga"),
-    ("BOLSA", "observacion", "puede vender por bolsa de productos: si la compra se hizo por bolsa, la retención la "
-                             "practica la bolsa, no el comprador"),
-    ("RGB", "observacion", "tiene clasificación RGB en el listado: revise el soporte para definir la retención"),
-    ("SIN ANIMO", "observacion", "es entidad sin ánimo de lucro: si pertenece al régimen tributario especial puede no estar "
-                                 "sujeta a retención; verifique su RUT"),
-    ("REVISAR FACTURA", "observacion", "tiene la indicación de revisar la factura para definir el tratamiento"),
-)
-ETIQUETAS_TRATAMIENTO = {
-    "no_sujeto": "No se exige retención",
-    "agropecuario": "Se evalúa como compra de productos agropecuarios (base mínima y tarifa 1,5 % propias)",
-    "tarifa_reducida": "Se exige retención; la tarifa se compara con la de la cuenta usada",
-    "observacion": "Solo informa: no se alerta \"Sin retención\"; revisión manual",
-}
-# Cuentas de costo/gasto/activo que registran impuestos (consumo, saludables, IVA llevado al costo): no son base de retención
-PATRON_IMPUESTO_EN_COSTO = (r"^\W*\d*\W*IVA\b|\bIVA\s+(MAYOR|NO\s+DESC|LLEVAD|ASUMID|AL\s+(COSTO|GASTO)|EN\s+EL\s+(COSTO|GASTO))"
-                            r"|IMPOCONSUMO|IMPUESTO\s*(NACIONAL\s*)?(AL\s*)?CONSUMO|SALUDABLE|ULTRAPROCESAD|AZUCARAD|\bINC\b|\bICUI\b|\bIBUA\b|BOLSAS?\s*PL")  # "responsable de iva" no es impuesto
-CONCEPTOS_ESTRICTOS = ("honorarios", "arrendamientos", "combustibles")  # su cruce con otra cuenta de retención se alerta
-TOLERANCIA_TARIFA_RETENCION = 0.15  # desviación relativa admitida frente a la tarifa del nombre de la cuenta
-TARIFA_RETEIVA = 0.15
-TOLERANCIA_RELATIVA = 0.001  # 0,1 % del valor de la factura (se usa el mayor entre esto y UMBRAL_TOLERANCIA)
-TARIFA_MAXIMA_IVA = 0.19
-ALERTA_FILL_COLOR = "F8CBAD"
 
 # Parámetros tributarios editables desde la app (UVT y bases mínimas). Los valores de arriba son los de fábrica.
 ARCHIVO_PARAMETROS = CARPETA_AUTORRETENEDORES / "parametros_tributarios.json"
+
 ARCHIVO_PARAMETROS_LOCAL = BASE_DIR / "parametros_tributarios.json"
+
 # Tabla de retenciones: tarifa y base (UVT) por cuenta de retención (col. F) o por concepto de la cuenta
 ARCHIVO_TABLA_RETENCIONES = CARPETA_AUTORRETENEDORES / "TABLA_DE_RETENCIONES.xlsx"
+
 ARCHIVO_TABLA_RETENCIONES_LOCAL = BASE_DIR / "TABLA_DE_RETENCIONES.xlsx"
-CONCEPTOS_BASE_MINIMA = ("compras", "servicios", "arrendamientos", "honorarios", "combustibles", "agropecuario")
+
 INFO_PARAMETROS_UVT = (
     "UVT por año: valor fijado cada año por resolución de la DIAN.\n\n"
     "Bases mínimas por vigencia: número de UVT a partir del cual se practica retención en la fuente. "
@@ -230,9 +94,12 @@ INFO_PARAMETROS_UVT = (
 
 # Reglas de categorías de cuentas editables desde la app (valores de fábrica: REGLAS_CATEGORIAS_PUC)
 ARCHIVO_CATEGORIAS = CARPETA_AUTORRETENEDORES / "categorias_cuentas.json"
+
 ARCHIVO_CATEGORIAS_LOCAL = BASE_DIR / "categorias_cuentas.json"
+
 ETIQUETAS_CATEGORIAS = {"iva": "IVA", "base": "Base", "base2": "Base 2", "autorretenedor": "Retefuente",
                         "reteiva": "ReteIVA"}
+
 INFO_CATEGORIAS = (
     "Define qué cuentas se marcan automáticamente en cada categoría de seriales.\n\n"
     "• Incluir: prefijos de cuenta que pertenecen a la categoría (ej. 2365 = toda la retención en la fuente).\n\n"
@@ -244,11 +111,9 @@ INFO_CATEGORIAS = (
 
 # Cuentas por concepto de base mínima (editable desde la app; valores de fábrica arriba)
 ARCHIVO_CONCEPTOS = CARPETA_AUTORRETENEDORES / "conceptos_retencion.json"
+
 ARCHIVO_CONCEPTOS_LOCAL = BASE_DIR / "conceptos_retencion.json"
-ETIQUETAS_CONCEPTOS = {
-    "compras": "Compras (por defecto)", "servicios": "Servicios", "arrendamientos": "Arrendamientos",
-    "honorarios": "Honorarios", "combustibles": "Combustibles", "mixto": "Mixto (compra o servicio)",
-}
+
 INFO_CONCEPTOS = (
     "Define qué columna de bases mínimas (UVT) se aplica a cada comprobante.\n\n"
     "• Cuentas de retención (2365xx): si el comprobante tiene retención, su cuenta decide el concepto. "
@@ -260,101 +125,8 @@ INFO_CONCEPTOS = (
     "usa la base de compras y para 'bajo base mínima' la de servicios.\n\n"
     "Gana el prefijo más largo (ej. 236540 = compras, 236540004 = combustibles)."
 )
-# Guía de alertas (botón "?" en Conciliar y capítulo 11 del manual): (sección, nota, [(alerta, cuándo aparece, qué significa)])
-GUIA_ALERTAS = (
-    ("Novedades del cruce (columna NOVEDAD CRUCE): no son alertas",
-     "La NOVEDAD CRUCE dice cómo terminó el cruce de cada fila entre DIAN, AUD-COMP y devoluciones (si encontró su "
-     "pareja). La ALERTA TRIBUTARIA dice qué efecto fiscal tiene un hecho (deducibilidad, IVA descontable, retenciones). "
-     "Una novedad puede originar una alerta, pero la alerta solo describe el efecto.",
-     (
-         ("DIAN - Sin Pareja en Contabilidad", "La factura DIAN no se encontró en AUD-COMP (por Num.Ext y NIT).",
-          "Factura pendiente de contabilizar o contabilizada con otro Num.Ext."),
-         ("DIAN - Sin Pareja en Contabilidad ni Devoluciones",
-          "Nota o factura DIAN que tampoco se encontró en la hoja de devoluciones.", "Pendiente de contabilizar."),
-         ("CONT - Sin Pareja en DIAN", "El comprobante de AUD-COMP no tiene factura DIAN con ese Num.Ext.",
-          "Revisar el Num.Ext o solicitar la factura (genera alerta de soporte)."),
-         ("DEVOL - Sin Pareja en DIAN", "La devolución contable no tiene nota crédito DIAN.",
-          "Revisar el Num.Ext o solicitar la nota crédito."),
-         ("DIAN / CONT - DUPLICADO", "El mismo Num.Ext y NIT aparece más de una vez en el Token o en AUD-COMP.",
-          "Posible doble registro."),
-         ("DIAN / CONT - Sin Num.Ext", "La fila no tiene número de factura para cruzar.",
-          "Completar el Num.Ext en la contabilidad."),
-         ("DIAN - Gasto Personal", "La factura está marcada como gasto personal en la hoja Contabilidad.",
-          "No debe estar en AUD-COMP."),
-         ("CONT - Gasto Personal contabilizado", "AUD-COMP tiene una factura que está marcada como gasto personal.",
-          "Retirarla del costo o gasto (genera alerta tributaria)."),
-         ("No coincide tercero", "La pareja cruzó por Num.Ext, pero el NIT contable no es el emisor ni el receptor DIAN.",
-          "Tercero mal registrado."),
-         ("Dif. formato de factura", "La pareja cruzó por similitud del Num.Ext y valores iguales (mismo NIT).",
-          "Corregir el Num.Ext para que coincida con la DIAN."),
-     )),
-    ("Retención en la fuente (cada comprobante contable)",
-     "Base mínima (UVT) sale de TABLA_DE_RETENCIONES.xlsx (la tarifa, del nombre de la cuenta de retención): la fila con la cuenta de retención usada (col. F); "
-     "si no tiene, la del concepto de la cuenta (2365xx o gasto) que coincide con la tarifa y el nombre de la cuenta de "
-     "retención o, en su defecto, la general (compras 10 UVT, servicios 2 UVT), según el tipo de NIT (PJ: NIT 8/9 de 9 "
-     "dígitos; PN: cédula). La tabla trae la base de la norma vigente hoy; para comprobantes de otra época se usa la de "
-     "la vigencia que regía en su fecha (Parámetros tributarios), con la UVT de su año. La base mínima se aproxima al múltiplo de $1.000 (art. 868 E.T.). La base es la suma de las cuentas "
-     "marcadas como Base, sin impuestos llevados al costo.",
-     (
-         ("Sin retención",
-          "La compra supera la base mínima del concepto de la tabla y no se registró retención.",
-          "Retención posiblemente omitida: la empresa responde por ella (art. 370 E.T.). Verifique si se retuvo al pagar."),
-         ("Retención practicada a no sujeto",
-          "Se retuvo a un proveedor no sujeto según el listado de Autorretenedores o el régimen SIMPLE.",
-          "Retención indebida: el proveedor puede pedir el reintegro."),
-         ("Retención con base bajo el mínimo",
-          "Se retuvo en una compra que no alcanza la base mínima del concepto de la tabla.",
-          "Retención sin causa."),
-         ("Tarifa aplicada distinta a la de la cuenta de retención",
-          "Lo retenido se aparta más del 15 % de la tarifa escrita en el nombre de la cuenta de retención (% RETENCION). "
-          "Solo con una cuenta de retención en el comprobante y si su nombre trae el %.",
-          "Tarifa mal aplicada o base que incluye valores que no son base."),
-         ("Cuenta de retención no corresponde al gasto",
-          "La retención se registró con un concepto distinto al del gasto y uno de los dos es honorarios, arrendamientos o "
-          "combustibles (p. ej. arriendo con retención de compras).",
-          "Concepto de retención mal aplicado: tarifa y base mínima pueden ser otras."),
-     )),
-    ("IVA (cada comprobante contable)", "",
-     (
-         ("IVA sin base gravada",
-          "El comprobante tiene IVA descontable pero ninguna cuenta marcada como Base tiene valor.",
-          "Falta marcar la cuenta del gasto o costo, o el IVA está mal contabilizado."),
-     )),
-    ("Factura DIAN vs contabilidad (hoja DIAN VS CONT)", "",
-     (
-         ("Factura rechazada en DIAN", "El estado de la factura en el Token dice \"Rechazada\".",
-          "La factura no sirve como soporte de costo ni de IVA."),
-         ("Factura a nombre de otro adquirente (art. 771-2 E.T.)",
-          "Una factura recibida está a nombre de un NIT distinto al de la empresa.",
-          "Ese costo no es deducible y el IVA no es descontable."),
-         ("IVA supera el 19 % de la base", "El IVA es mayor al 19 % de la base.",
-          "Ninguna tarifa de IVA es mayor: error de valores o de cuentas."),
-         ("Total DIAN no cuadra (BASE_2 u otros impuestos)",
-          "La pareja cuadra en base e IVA, pero el total de la factura no coincide con lo contabilizado, aun descontando "
-          "los otros impuestos de la factura (consumo, bolsas, etc.).",
-          "Falta marcar una cuenta en Base 2 o un impuesto adicional sin contabilizar."),
-         ("Contabilizada antes de la emisión", "La fecha contable es anterior a la emisión de la factura.",
-          "Causación anticipada."),
-         ("Contabilizada en año distinto a la emisión", "La factura es de un año y se contabilizó en otro.",
-          "Afecta el año en que se toma el costo (corte de periodo)."),
-         ("Costo e IVA sin soporte electrónico (art. 771-2 E.T.)",
-          "La NOVEDAD CRUCE del comprobante contable es 'CONT - Sin Pareja en DIAN' o 'CONT - Sin Num.Ext'.",
-          "Costo e IVA sin soporte: solicitar la factura o el documento soporte."),
-         ("Gasto personal: no deducible ni IVA descontable (arts. 107 y 488 E.T.)",
-          "Un comprobante contable tiene el Num.Ext (y NIT) de una factura DIAN que la hoja Contabilidad marca como gasto "
-          "personal (TIPO o concepto que empieza por \"PERSONAL\" o \"GASTO PERSONAL\").",
-          "No es costo ni gasto deducible (art. 107 E.T.) y su IVA no es descontable (art. 488 E.T.)."),
-     )),
-    ("Comentarios del listado de autorretenedores (cómo se tratan)",
-     "El programa busca estas palabras en el comentario de cada tercero del listado; gana la primera que coincida. "
-     "Un comentario que no coincide con ninguna se trata como observación (solo informa).",
-     tuple((f"Comentario con \"{clave}\"", ETIQUETAS_TRATAMIENTO[tratamiento], f"El tercero {explicacion}.")
-           for clave, tratamiento, explicacion in TRATAMIENTOS_LISTADO)),
-    ("ReteIVA (cada comprobante contable)",
-     "Cuentas marcadas como ReteIVA (por defecto 2367). % RETEIVA sale del nombre de la cuenta o, si no lo trae, de "
-     "reteIVA / IVA.",
-     (
-         ("ReteIVA distinta al 15 % del IVA", "Se retuvo IVA, pero no es el 15 % del IVA de la factura.",
-          "Valor de reteIVA mal calculado."),
-     )),
-)
+
+# La librería guarda los respaldos del libro donde la app indique
+from motor_auditor.excel.io_excel import configurar_respaldos  # noqa: E402
+
+configurar_respaldos(CARPETA_RESPALDOS, RESPALDOS_POR_LIBRO)

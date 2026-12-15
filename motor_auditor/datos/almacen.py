@@ -6,8 +6,8 @@ para que la copia local sea un respaldo real del servidor.
 """
 import json
 
-from core.errors import logger
-from shared.archivos import bloqueo, guardar_json_atomico
+from motor_auditor.errores import logger
+from motor_auditor.comun.archivos import bloqueo, guardar_json_atomico
 
 
 def leer_json(rutas, convertir, descripcion):

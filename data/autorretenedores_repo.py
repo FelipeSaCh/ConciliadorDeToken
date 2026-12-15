@@ -3,10 +3,12 @@ from datetime import datetime
 
 import pandas as pd
 
+from motor_auditor.datos import autorretenedores as listado
+
 from core.config import ARCHIVO_AUTORRETENEDORES, BASE_DIR, CARPETA_AUTORRETENEDORES, PORTABLE
 from core.errors import logger
-from shared.archivos import ArchivoOcupadoError, bloqueo, guardar_json_atomico
-from shared.fechas import es_futura, leer_fecha
+from motor_auditor.comun.archivos import ArchivoOcupadoError, bloqueo, guardar_json_atomico
+from motor_auditor.comun.fechas import es_futura, leer_fecha
 
 COL_NIT = "NIT"
 PREFIJO_NOMBRE = "NOMBRE O RAZON SOCIAL"
@@ -90,11 +92,7 @@ class GestorAutorretenedores:
 
     @staticmethod
     def _leer(ruta):
-        with open(ruta, "r", encoding="utf-8") as f:
-            datos = json.load(f)
-        if not isinstance(datos, list) or not all(isinstance(d, dict) for d in datos):
-            raise ValueError(f"El archivo '{ruta.name}' no tiene el formato esperado (una lista de registros).")
-        return datos
+        return listado.leer_registros(ruta)
 
     @classmethod
     def _cargar_datos(cls):
@@ -266,23 +264,8 @@ class GestorAutorretenedores:
     @classmethod
     def como_dataframe(cls):
         """DataFrame normalizado NIT/COMENTARIO para el motor de conciliación. Nunca lanza."""
-        def _valor(d, *claves):
-            for k in claves:
-                if k in d and str(d[k]).strip().lower() not in ('', 'nan', 'none'):
-                    return str(d[k]).strip()
-            return ''
-
         datos, origen = cls._datos_para_conciliar()
-        registros = [
-            {
-                'NIT': _valor(d, 'nit', 'NIT', 'Nit'),
-                'COMENTARIO': _valor(d, 'COMENT/COMENTARIO', 'comentario', 'COMENTARIO', 'nombre', 'NOMBRE'),
-            }
-            for d in datos
-        ]
-        df = pd.DataFrame(registros, columns=['NIT', 'COMENTARIO'])
-        df.attrs['origen'] = origen
-        return df
+        return listado.como_dataframe(datos, origen)
 
     @classmethod
     def _datos_para_conciliar(cls):

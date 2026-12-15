@@ -15,9 +15,9 @@ from tests.libro_prueba import crear_libro
 from tests.test_reproceso import PruebaLibro
 
 from core.errors import ErrorUsuario
-from data import almacen
+from motor_auditor.datos import almacen
 from data.autorretenedores_repo import GestorAutorretenedores
-from shared.archivos import ArchivoOcupadoError, bloqueo, escritura_atomica, respaldar
+from motor_auditor.comun.archivos import ArchivoOcupadoError, bloqueo, escritura_atomica, respaldar
 
 
 class TestLibro(PruebaLibro):

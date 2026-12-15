@@ -2,7 +2,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from core.config import CATEGORIAS_EXCLUYENTES, CATEGORY_COLORS
-from shared.cuentas import nombre_cuenta, pertenece_a_categoria
+from data import parametros_repo
+from motor_auditor.comun.cuentas import nombre_cuenta, pertenece_a_categoria
 from ui.theme import PALETTE, fuente, fuente_titulo
 
 
@@ -214,7 +215,7 @@ def chip_toggle(parent, color, var):
 
 
 def categoria_inicial(columna, categoria):
-    return pertenece_a_categoria(columna, categoria)
+    return pertenece_a_categoria(columna, categoria, parametros_repo.reglas_actuales())
 
 
 def etiqueta_serial(columna):

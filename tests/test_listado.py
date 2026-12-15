@@ -1,7 +1,7 @@
 from tests.base import PruebaBase
 
 from core.config import ETIQUETAS_TRATAMIENTO, GUIA_ALERTAS, TRATAMIENTOS_LISTADO
-from services.conciliacion.alertas import resumen_tratamientos, tratamiento_listado
+from motor_auditor.conciliacion.alertas import resumen_tratamientos, tratamiento_listado
 
 
 class TestTratamientoListado(PruebaBase):

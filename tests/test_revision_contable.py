@@ -5,12 +5,12 @@ from tests.base import PruebaBase
 from tests.test_alertas_retencion import GASTO, LISTADO, PJ, RETE, evaluar, tipos
 
 from data import parametros_repo, tabla_retenciones_repo
-from services.conciliacion.alertas import alertas_retencion
-from services.movimientos_service import TransformadorMovimientos
-from services.reportes.informe_iva import es_tipo_por_defecto
-from shared.dataframes import es_personal
-from shared.formato import nit_texto
-from shared.texto import mascara_duplicados, normalizar_num_ext
+from motor_auditor.conciliacion.alertas import alertas_retencion
+from motor_auditor.movimientos import TransformadorMovimientos
+from motor_auditor.reportes.informe_iva import es_tipo_por_defecto
+from motor_auditor.comun.dataframes import es_personal
+from motor_auditor.comun.formato import nit_texto
+from motor_auditor.comun.texto import mascara_duplicados, normalizar_num_ext
 
 
 class TestBaseMinimaPorVigencia(PruebaBase):
@@ -61,7 +61,7 @@ class TestTablaDeRetenciones(PruebaBase):
     """C4: celdas vacías o con coma decimal en la tabla."""
 
     def test_numeros(self):
-        numero = tabla_retenciones_repo._numero
+        from motor_auditor.datos.tabla_retenciones import _numero as numero
         self.assertIsNone(numero(float("nan")))
         self.assertIsNone(numero(None))
         self.assertIsNone(numero("texto"))

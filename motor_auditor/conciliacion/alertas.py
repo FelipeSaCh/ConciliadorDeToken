@@ -6,15 +6,17 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from core.config import (
+from motor_auditor.constantes import (
+    GUIA_ALERTAS,
     CONCEPTOS_ESTRICTOS, ETIQUETAS_TRATAMIENTO, PATRON_IMPUESTO_EN_COSTO, TARIFA_MAXIMA_IVA, TARIFA_RETEIVA,
     TOLERANCIA_RELATIVA, TOLERANCIA_TARIFA_RETENCION, TRATAMIENTOS_LISTADO, UMBRAL_TOLERANCIA,
 )
-from data import parametros_repo, tabla_retenciones_repo
-from shared.cuentas import codigo_cuenta, nombre_cuenta
-from shared.dataframes import a_numero, buscar_columna, contiene, sumar_columnas
-from shared.fechas import a_fecha  # noqa: F401 (también se importa desde aquí)
-from shared.texto import normalizar_ascii, normalizar_nit
+from motor_auditor.datos import DatosAuditoria
+from motor_auditor.datos import parametros as parametros_tributarios
+from motor_auditor.comun.cuentas import codigo_cuenta, nombre_cuenta
+from motor_auditor.comun.dataframes import a_numero, buscar_columna, contiene, sumar_columnas
+from motor_auditor.comun.fechas import a_fecha  # noqa: F401 (también se importa desde aquí)
+from motor_auditor.comun.texto import normalizar_ascii, normalizar_nit
 
 COL_ALERTAS = 'Alertas'
 # Encabezados en el Excel: NOVEDAD = resultado del cruce DIAN-contabilidad; ALERTA = efecto tributario
@@ -103,9 +105,8 @@ def tolerancia(valor):
     return np.maximum(UMBRAL_TOLERANCIA, np.abs(valor) * TOLERANCIA_RELATIVA)
 
 
-def _concepto_cuenta(columna, mapa=None, defecto='compras'):
-    mapa = parametros_repo.cargar_conceptos()['gasto'] if mapa is None else mapa
-    return parametros_repo.concepto_de(columna, mapa, defecto)[0]
+def _concepto_cuenta(columna, mapa, defecto='compras'):
+    return parametros_tributarios.concepto_de(columna, mapa, defecto)[0]
 
 
 def tipo_persona(nit):
@@ -113,10 +114,9 @@ def tipo_persona(nit):
     return pd.Series(np.where(nit.str.fullmatch(r'[89]\d{8}', na=False), 'PJ', 'PN'), index=nit.index)
 
 
-def _reglas_tabla(mapa_retencion, reglas=None):
-    """Reglas de la tabla de retenciones con su concepto ('clave'). Si se reciben ya cargadas se copian (no se leen de
-    nuevo: el motor ya las leyó para informar cuántas hay)."""
-    reglas = tabla_retenciones_repo.cargar() if reglas is None else [dict(r) for r in reglas]
+def _reglas_tabla(mapa_retencion, reglas):
+    """Copia de las reglas de la tabla de retenciones con su concepto ('clave')."""
+    reglas = [dict(r) for r in reglas]
     for r in reglas:
         familia = next((k for k, patron in FAMILIAS_TABLA if re.search(patron, r['concepto'], re.I)), '')
         r['clave'] = (familia if familia == 'agropecuario' or not r['cuenta']
@@ -170,8 +170,8 @@ def _bases_minimas(regla, clave, fecha_iso, anio, parametros, referencia_iso):
             continue
         llave = (r['uvt'], r.get('clave') or k, f, a)  # la base solo depende de estos valores
         if llave not in calculadas:
-            uvt = parametros_repo.uvt_en_fecha(parametros, llave[0], llave[1], f, referencia_iso)
-            calculadas[llave] = base_minima(uvt, parametros_repo.uvt_vigente(parametros, a))
+            uvt = parametros_tributarios.uvt_en_fecha(parametros, llave[0], llave[1], f, referencia_iso)
+            calculadas[llave] = base_minima(uvt, parametros_tributarios.uvt_vigente(parametros, a))
         valores.append(calculadas[llave])
     return pd.Series(valores, index=regla.index, dtype=float)
 
@@ -180,7 +180,7 @@ def _avisos_fechas(parametros, anios, filas_sin_fecha, anio_actual):
     """Mensajes para la consola cuando la base mínima se calcula con supuestos (UVT de otro año o sin fecha)."""
     avisos = []
     for a in sorted(set(anios) - set(parametros['uvt'])):
-        avisos.append(f"ATENCIÓN: no hay UVT cargada para {a}; se usa la de {parametros_repo.anio_uvt(parametros, a)}. "
+        avisos.append(f"ATENCIÓN: no hay UVT cargada para {a}; se usa la de {parametros_tributarios.anio_uvt(parametros, a)}. "
                       "Cárguela en 'Parámetros tributarios'.")
     if filas_sin_fecha:
         avisos.append(f"ATENCIÓN: {filas_sin_fecha} comprobante(s) sin fecha legible: su base mínima se calculó con la "
@@ -210,10 +210,10 @@ def _suma_abs(df, columnas):
     return sumar_columnas(df, cols).abs() if cols else pd.Series(0.0, index=df.index)
 
 
-def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriales_reteiva, dict_auto,
-                      reglas_tabla=None):
-    """Por fila de AUD-COMP: DataFrame con RETEFUENTE, RETEIVA y ALERTA. reglas_tabla: tabla de retenciones ya cargada
-    (si no se da, se lee)."""
+def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriales_reteiva, dict_auto, datos=None):
+    """Por fila de AUD-COMP: DataFrame con RETEFUENTE, RETEIVA y ALERTA. datos: DatosAuditoria (parámetros UVT,
+    conceptos y tabla de retenciones); sin él, los valores de fábrica."""
+    datos = datos or DatosAuditoria.de_fabrica()
     idx = df_aud.index
     retencion, reteiva, iva = (_suma_abs(df_aud, s) for s in (seriales_ret, seriales_reteiva, seriales_iva))
     alertas = pd.Series('', index=idx)
@@ -248,7 +248,7 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     # Base de retención: sin impuestos llevados al costo (consumo, saludables, IVA mayor valor): no son ingreso del proveedor
     cols_impuesto = [c for c in cols_base if re.search(PATRON_IMPUESTO_EN_COSTO, str(c), re.I)]
     base_ret = base - valores_base[cols_impuesto].sum(axis=1) if cols_impuesto else base
-    conceptos = parametros_repo.cargar_conceptos()
+    conceptos = datos.conceptos
     concepto_gasto = valores_base.idxmax(axis=1).map(lambda c: _concepto_cuenta(c, conceptos['gasto']))
 
     col_nit = buscar_columna(df_aud.columns, 'Nit/C.C.', 'NIT')
@@ -280,7 +280,7 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     concepto = concepto.where(~agro, 'agropecuario')
 
     # Tabla de retenciones: fila según la cuenta de retención usada (o la del historial del tercero) y su concepto
-    reglas = _reglas_tabla(conceptos['retencion'], reglas_tabla)
+    reglas = _reglas_tabla(conceptos['retencion'], datos.tabla_retenciones)
     persona = tipo_persona(nit)
     nombre_ret = col_ret.where(con_concepto)
     historial_ret = nombre_ret[con_concepto].groupby(nit[con_concepto]).agg(lambda s: s.mode().iat[0])
@@ -292,7 +292,7 @@ def alertas_retencion(df_aud, seriales_base, seriales_iva, seriales_ret, seriale
     por_combinacion = {c: _regla(reglas, *c) for c in dict.fromkeys(combinaciones)}
     regla = pd.Series([por_combinacion[c] for c in combinaciones], index=idx, dtype=object)
     revisado = regla.notna()
-    parametros = parametros_repo.cargar()
+    parametros = datos.parametros
     hoy = date.today()
     sin_fecha = fecha.isna()
     fecha_iso = fecha.dt.strftime('%Y-%m-%d').where(~sin_fecha, hoy.isoformat())
@@ -425,7 +425,6 @@ def tipo_alerta(texto):
 
 def explicacion_alerta(nombre):
     """(sección, cuándo aparece, qué significa) de la guía para el nombre de alerta."""
-    from core.config import GUIA_ALERTAS
     for seccion, _, alertas in GUIA_ALERTAS:
         for alerta, cuando, significa in alertas:
             if alerta == nombre:

@@ -9,13 +9,13 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table
 
-from core.config import COLUMNAS_OTROS_IMPUESTOS, COLUMNAS_TOKEN_REQUERIDAS
-from core.errors import ColumnaFaltanteError, ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
-from shared.dataframes import a_numero, buscar_columna, es_personal, limpiar_encabezados
-from shared.excel_io import escritor_excel, hojas_de, leer_hoja_por_palabra_clave
-from shared.hojas import resolver_hojas
-from shared.texto import es_nota_credito, limpiar_codigo, normalizar_nit
-from shared.totales import agregar_fila_totales_ws, quitar_fila_totales
+from motor_auditor.constantes import COLUMNAS_OTROS_IMPUESTOS, COLUMNAS_TOKEN_REQUERIDAS
+from motor_auditor.errores import ColumnaFaltanteError, ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Reportador, logger
+from motor_auditor.comun.dataframes import a_numero, buscar_columna, es_personal, limpiar_encabezados
+from motor_auditor.excel.io_excel import escritor_excel, hojas_de, leer_hoja_por_palabra_clave
+from motor_auditor.excel.hojas import resolver_hojas
+from motor_auditor.comun.texto import es_nota_credito, limpiar_codigo, normalizar_nit
+from motor_auditor.comun.totales import agregar_fila_totales_ws, quitar_fila_totales
 
 COLUMNAS_CALCULADAS = ["CONCEPTO", "TERCERO", "TIPO", "TIPO-DETALLE", "BASE", "Num.Ext"]
 COLUMNAS_MONTO_TOKEN = {c.upper() for c in ("IVA", "Total", "BASE", *COLUMNAS_OTROS_IMPUESTOS)}
@@ -440,3 +440,14 @@ class FormateadorToken(Reportador):
             if col_name in COLUMNAS_OCULTAS:
                 dim.outlineLevel = 1
                 dim.hidden = True
+
+def formatear_token_df(df_token, df_contabilidad, df_terceros):
+    """Capa pura del formateo: Token + hojas Contabilidad y Terceros (columna NIT; Contabilidad con TIPO y DETALLE)
+    -> (Token con CONCEPTO, TERCERO, TIPO, TIPO-DETALLE, BASE y Num.Ext; serie de gastos personales; cantidad de
+    TIPO-DETALLE desactualizados en Contabilidad)."""
+    df_token = limpiar_encabezados(df_token.copy())
+    FormateadorToken._validar_columnas(df_token, FormateadorToken.COLUMNAS_REQUERIDAS_PRINCIPAL, "Token")
+    df, desactualizados = FormateadorToken._cruzar_datos(
+        df_token, limpiar_encabezados(df_contabilidad.copy(), mayus=True), limpiar_encabezados(df_terceros.copy(), mayus=True))
+    personales = FormateadorToken._calcular_campos(df)
+    return df.drop(columns=['NIT_Cruce', 'NIT_clean'], errors='ignore'), personales, desactualizados

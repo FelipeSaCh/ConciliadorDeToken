@@ -9,9 +9,9 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 from core.config import (  # noqa: E402
-    ARCHIVO_AUTORRETENEDORES, ASSETS_DIR, BASE_DIR, CARPETA_SERVIDOR, PORTABLE,
+    ARCHIVO_AUTORRETENEDORES, BASE_DIR, CARPETA_FABRICA, CARPETA_SERVIDOR, PORTABLE,
 )
-from shared.consola import salir  # noqa: E402
+from consola import salir  # noqa: E402
 from version import __version__  # noqa: E402
 
 COMPILADO = RAIZ / "dist" / "main.dist"
@@ -31,7 +31,7 @@ def _origen(nombre):
     """(ruta, etiqueta) del primer origen disponible: servidor, copia local de este equipo o fábrica (assets)."""
     candidatos = [(CARPETA_SERVIDOR / nombre, "servidor"), (BASE_DIR / nombre, "copia local")]
     if nombre == TABLA:
-        candidatos.append((ASSETS_DIR / nombre, "fábrica"))
+        candidatos.append((CARPETA_FABRICA / nombre, "fábrica"))
     for ruta, etiqueta in candidatos:
         try:
             if ruta.is_file():

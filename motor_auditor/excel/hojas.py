@@ -2,9 +2,9 @@
 falta, por contenido (encabezados). Cada decisión se informa en la consola para que el usuario sepa qué hoja se usó."""
 import pandas as pd
 
-from core.config import COLUMNAS_TOKEN_REQUERIDAS as COLUMNAS_TOKEN
-from shared.excel_io import leer_excel
-from shared.texto import clave_columna as clave
+from motor_auditor.constantes import COLUMNAS_TOKEN_REQUERIDAS as COLUMNAS_TOKEN
+from motor_auditor.excel.io_excel import leer_excel
+from motor_auditor.comun.texto import clave_columna as clave
 
 COLUMNAS_CONTABILIDAD = ('NIT', 'TIPO', 'DETALLE')
 HOJAS_GENERADAS = {'dianvscont', 'resultados', 'auditoria', 'resultadosauditoria', 'informeiva'}

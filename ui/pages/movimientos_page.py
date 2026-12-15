@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from services.movimientos_service import TIPO_GENERICO, TransformadorMovimientos
+from motor_auditor.movimientos import TIPO_GENERICO, TransformadorMovimientos
 from ui.pages.base import Pagina, asignar_hojas
 from ui.theme import PALETTE
 from ui.widgets import ScrollableChecklist, boton_primario, card, encabezado_card, habilitar_boton

@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from core.config import CARACTERES_ESPECIALES
+from motor_auditor.constantes import CARACTERES_ESPECIALES
 
 PATRON_CARACTERES_ESPECIALES = f"[{re.escape(''.join(CARACTERES_ESPECIALES))}]"
 VALORES_NULOS = ('nan', 'none', 'nat', 'null')

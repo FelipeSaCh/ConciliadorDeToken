@@ -5,11 +5,11 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from core.config import COLUMNAS_DIAN_VS_CONT, UMBRAL_TOLERANCIA
-from shared.dataframes import a_numero
-from shared.texto import es_nota_credito, normalizar_nit, normalizar_num_ext
-from services.conciliacion.alertas import COL_ALERTAS, alertas_conciliacion, diccionario_autorretenedores, tolerancia
-from services.conciliacion.preparacion import (
+from motor_auditor.constantes import COLUMNAS_DIAN_VS_CONT, UMBRAL_TOLERANCIA
+from motor_auditor.comun.dataframes import a_numero
+from motor_auditor.comun.texto import es_nota_credito, normalizar_nit, normalizar_num_ext
+from motor_auditor.conciliacion.alertas import COL_ALERTAS, alertas_conciliacion, diccionario_autorretenedores, tolerancia
+from motor_auditor.conciliacion.preparacion import (
     PRIORIDAD_CONT, PRIORIDAD_DEVOL, PRIORIDAD_DIAN, preparar_contable, preparar_dian, procesar_seriales,
 )
 

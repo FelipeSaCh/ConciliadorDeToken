@@ -5,7 +5,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from core.errors import ErrorSistema, ErrorUsuario
-from services.reportes.informe_iva import GeneradorInformeIVA
+from motor_auditor.reportes.informe_iva import GeneradorInformeIVA
 from ui.dialogs import abrir_con_sistema, seleccionar_tipos_documento
 from ui.pages.base import Pagina, asignar_hojas
 from ui.widgets import boton_primario, boton_secundario, card, encabezado_card, habilitar_boton

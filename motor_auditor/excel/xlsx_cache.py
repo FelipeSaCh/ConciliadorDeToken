@@ -12,7 +12,7 @@ import re
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from shared.archivos import escritura_atomica
+from motor_auditor.comun.archivos import escritura_atomica
 
 _RE_CELDA_FORMULA = re.compile(
     r'<c r="([A-Z]+\d+)"([^>]*)>(<f(?:\s[^>]*)?/>|<f(?:\s[^>]*)?(?<!/)>.*?</f>)(<v>.*?</v>|<v\s*/>)?(</c>)', re.S)

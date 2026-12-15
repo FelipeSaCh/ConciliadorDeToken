@@ -2,8 +2,8 @@ import json
 import re
 from functools import lru_cache
 
-from core.config import PUC_FILE
-from core.errors import logger
+from motor_auditor.constantes import PUC_FILE, REGLAS_CATEGORIAS_PUC
+from motor_auditor.errores import logger
 
 
 def ordenar_por_prefijos(items, jerarquia):
@@ -41,25 +41,16 @@ def nombre_cuenta(texto):
     return ''
 
 
-@lru_cache(maxsize=1)
-def reglas_categorias():
-    from data.parametros_repo import cargar_reglas
-    return cargar_reglas()
-
-
-def recargar_reglas():
-    reglas_categorias.cache_clear()
-
-
 def cuentas_puc():
     """{código: nombre} del PUC cargado."""
     return dict(_puc())
 
 
 def clasificar(texto, categoria, reglas=None):
-    """(pertenece, prefijo que decide o '') según el prefijo más largo entre 'incluir' y 'excluir'."""
+    """(pertenece, prefijo que decide o '') según el prefijo más largo entre 'incluir' y 'excluir'. Sin 'reglas' se
+    usan las de fábrica (motor_auditor.constantes.REGLAS_CATEGORIAS_PUC)."""
     codigo = codigo_cuenta(texto)
-    r = (reglas or reglas_categorias()).get(categoria)
+    r = (reglas if reglas is not None else REGLAS_CATEGORIAS_PUC).get(categoria)
     if not codigo or not r:
         return False, ''
     candidatos = [(len(p), True, p) for p in r['incluir'] if codigo.startswith(p)]

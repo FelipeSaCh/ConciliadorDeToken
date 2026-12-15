@@ -6,12 +6,12 @@ import pandas as pd
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from core.errors import ErrorSistema, ErrorUsuario, Reportador, logger
-from shared.dataframes import a_numero, buscar_columna, es_personal
-from shared.texto import MESES_ES, es_nota_credito as _es_nota_credito, nombre_archivo_seguro, normalizar_ascii
-from shared.excel_io import guardar_libro_openpyxl
-from shared.fechas import a_fecha
-from shared.totales import quitar_fila_totales
+from motor_auditor.errores import ErrorSistema, ErrorUsuario, Reportador, logger
+from motor_auditor.comun.dataframes import a_numero, buscar_columna, es_personal
+from motor_auditor.comun.texto import MESES_ES, es_nota_credito as _es_nota_credito, nombre_archivo_seguro, normalizar_ascii
+from motor_auditor.excel.io_excel import guardar_libro_openpyxl
+from motor_auditor.comun.fechas import a_fecha
+from motor_auditor.comun.totales import quitar_fila_totales
 
 GRUPOS_VALIDOS = {"Emitido", "Recibido"}
 NOMBRES_CONCEPTOS = {"Emitido": "IVA GENERADO", "Recibido": "IVA DESCONTABLE"}
@@ -180,7 +180,7 @@ class GeneradorInformeIVA(Reportador):
     def generar_pdf(self, ruta_pdf=None):
         if self.df_filtrado is None or self.resumen is None:
             raise ErrorSistema("Debes generar el informe de IVA antes de exportarlo a PDF.")
-        from services.reportes.informe_iva_pdf import construir_pdf_iva
+        from motor_auditor.reportes.informe_iva_pdf import construir_pdf_iva
 
         ruta_pdf = ruta_pdf or str(Path(self.ruta_archivo).with_name(self.nombre_sugerido_pdf()))
         self._reportar("Generando documento PDF...")

@@ -12,9 +12,9 @@ from typing import Dict, Iterable, Optional
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
-from shared.archivos import escritura_atomica
-from shared.excel_io import respaldar_libro
-from shared.xlsx_cache import _attrs
+from motor_auditor.comun.archivos import escritura_atomica
+from motor_auditor.excel.io_excel import respaldar_libro
+from motor_auditor.excel.xlsx_cache import _attrs
 
 TIPO_HOJA = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 REL_HOJA = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"

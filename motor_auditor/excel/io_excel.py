@@ -7,10 +7,9 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 
-from core.config import CARPETA_RESPALDOS, RESPALDOS_POR_LIBRO
-from core.errors import ErrorSistema, ErrorUsuario, logger
-from shared.archivos import ArchivoOcupadoError, escritura_atomica, respaldar
-from shared.xlsx_cache import restaurar_resultados
+from motor_auditor.errores import ErrorSistema, ErrorUsuario, logger
+from motor_auditor.comun.archivos import ArchivoOcupadoError, escritura_atomica, respaldar
+from motor_auditor.excel.xlsx_cache import restaurar_resultados
 
 MOTOR_RAPIDO = (
     "calamine"
@@ -109,6 +108,19 @@ def _publicar(ruta, tmp, wb):
     respaldar_libro(ruta)
 
 
+# Respaldos del libro antes de cada reemplazo. Quien usa la librería elige la carpeta (configurar_respaldos); por
+# defecto, ~/.motor_auditor/respaldos. None desactiva los respaldos.
+CARPETA_RESPALDOS = Path.home() / ".motor_auditor" / "respaldos"
+RESPALDOS_POR_LIBRO = 5
+
+
+def configurar_respaldos(carpeta, conservar=5):
+    """Carpeta de las copias de respaldo del libro (None: sin respaldos) y cuántas se conservan por libro."""
+    global CARPETA_RESPALDOS, RESPALDOS_POR_LIBRO
+    CARPETA_RESPALDOS = Path(carpeta) if carpeta else None
+    RESPALDOS_POR_LIBRO = conservar
+
+
 _YA_RESPALDADOS = ContextVar('libros_respaldados', default=None)
 
 
@@ -126,6 +138,8 @@ def respaldo_unico():
 def respaldar_libro(ruta):
     """Copia del libro del usuario antes de reemplazarlo (carpeta respaldos, últimas N por libro): openpyxl descarta
     gráficos, formas y otros objetos que no soporta, y así siempre hay forma de recuperar el original."""
+    if CARPETA_RESPALDOS is None:
+        return
     hechos = _YA_RESPALDADOS.get()
     if hechos is not None:
         clave = str(Path(ruta).resolve()).lower()

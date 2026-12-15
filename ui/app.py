@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 import actualizador
 from core.config import APP_NAME, APP_VERSION, DEFAULT_SHEET_NAMES, PORTABLE
 from core.errors import logger
-from shared.excel_io import hojas_de
+from motor_auditor.excel.io_excel import hojas_de
 from ui.pages.auditoria_page import AuditoriaPage
 from ui.pages.autorretenedores_page import AutorretenedoresPage
 from ui.pages.ejecucion_page import EjecucionPage

@@ -11,14 +11,14 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, Cell
 from openpyxl.styles import Alignment, Border, Font, NamedStyle, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from core.errors import ErrorSistema, ErrorUsuario, Reportador, logger
-from shared.cuentas import nombre_cuenta, ordenar_por_prefijos
-from shared.dataframes import a_numero
-from shared.fechas import a_fecha
-from shared.excel_io import escritor_excel, leer_excel
-from shared.texto import clave_columna, limpiar_codigo
-from shared.totales import MARCA_TOTALES, agregar_fila_totales_ws
-from shared.xlsx_rapido import LibroXlsx, texto_xml
+from motor_auditor.errores import ErrorSistema, ErrorUsuario, Reportador, logger
+from motor_auditor.comun.cuentas import nombre_cuenta, ordenar_por_prefijos
+from motor_auditor.comun.dataframes import a_numero
+from motor_auditor.comun.fechas import a_fecha
+from motor_auditor.excel.io_excel import escritor_excel, leer_excel
+from motor_auditor.comun.texto import clave_columna, limpiar_codigo
+from motor_auditor.comun.totales import MARCA_TOTALES, agregar_fila_totales_ws
+from motor_auditor.excel.xlsx_rapido import LibroXlsx, texto_xml
 
 MESES_CORTOS = {i: m for i, m in enumerate(
     ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'], start=1)}
@@ -660,3 +660,9 @@ class TransformadorMovimientos(Reportador):
             ws.freeze_panes = "A2"
             self._reportar("Escribiendo archivo en disco...")
             self._avance(None)
+
+def transformar_movimientos_df(df_movimientos, prefijos_permitidos=None, progreso=None):
+    """Capa pura: movimientos contables crudos (una fila por movimiento, ya leídos) -> (MOVS_AUD como DataFrame,
+    columnas índice). Una columna por cuenta, como la hoja que escribe TransformadorMovimientos.ejecutar()."""
+    transformador = TransformadorMovimientos(".", "", prefijos_permitidos, progress_callback=progreso)
+    return transformador._transformar_y_pivotar(transformador._normalizar_formato(df_movimientos))

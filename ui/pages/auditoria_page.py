@@ -8,8 +8,8 @@ from core.config import (
 from core.errors import logger
 from data import parametros_repo
 from ui.dialogs import configurar_categorias_cuentas, configurar_parametros_tributarios
-from shared.cuentas import ordenar_por_prefijos
-from shared.excel_io import cargar_hoja_encabezado_variable
+from motor_auditor.comun.cuentas import ordenar_por_prefijos
+from motor_auditor.excel.io_excel import cargar_hoja_encabezado_variable
 from ui.pages.base import Pagina, asignar_hojas
 from ui.theme import PALETTE, fuente
 from ui.widgets import (

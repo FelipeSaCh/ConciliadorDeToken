@@ -10,10 +10,10 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from core.config import COLUMNAS_OTROS_IMPUESTOS
-from core.errors import ErrorSistema
-from shared.formato import fmt_entero, fmt_moneda, texto_celda
-from services.reportes.informe_iva import COLUMNA_IVA, NOMBRES_CONCEPTOS, etiqueta_saldo
+from motor_auditor.constantes import COLUMNAS_OTROS_IMPUESTOS
+from motor_auditor.errores import ErrorSistema
+from motor_auditor.comun.formato import fmt_entero, fmt_moneda, texto_celda
+from motor_auditor.reportes.informe_iva import COLUMNA_IVA, NOMBRES_CONCEPTOS, etiqueta_saldo
 
 COLUMNAS_EXCLUIDAS_PDF = {
     "CUFE/CUDE", "CONCEPTO", "TERCERO", "TIPO", "TIPO-DETALLE", "BASE", "Num.Ext", "Signo", "IVA Ajustado",

@@ -3,7 +3,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from shared.texto import VALORES_NULOS
+from motor_auditor.comun.texto import VALORES_NULOS
 
 PATRON_PERSONAL = r'^\s*(?:GASTOS?\s+)?PERSONAL(?:ES)?\b'
 

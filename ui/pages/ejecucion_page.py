@@ -4,8 +4,9 @@ from pathlib import Path
 
 from core.config import LOG_FILE, OPTIONAL_SHEETS, SHEET_LABELS, SHEET_ORDER
 from core.errors import ErrorUsuario, logger
-from services.conciliacion import ConciliadorAuditoria
-from services.reportes.acta_errores import GeneradorActaErrores, cargar_auditoria_guardada
+from data.auditoria import datos_auditoria
+from motor_auditor.conciliacion import ColumnasAuditoria, ConciliadorAuditoria
+from motor_auditor.reportes.acta_errores import GeneradorActaErrores, cargar_auditoria_guardada
 from ui.dialogs import Dialogo, abrir_con_sistema, mostrar_guia_alertas
 from ui.pages.base import Pagina
 from ui.theme import PALETTE
@@ -97,14 +98,18 @@ class EjecucionPage(Pagina):
         self._limpiar_log()
         self.app.show_page("exec")
 
-        conciliador = ConciliadorAuditoria(
-            self.app.file_path.get(), {k: v.get().strip() for k, v in self.app.sheet_vars.items()},
-            seriales_iva=s["iva"], seriales_base=s["base"], seriales_base2=s["base2"], seriales_ret=s["ret"],
-            seriales_reteiva=s["reteiva"],
-            seriales_iva_dc=s["iva_dc"], seriales_base_dc=s["base_dc"], seriales_base2_dc=s["base2_dc"],
-            filtro_grupo=filtro, progress_callback=self.app.ejecutor.en_ui(self.agregar_log),
+        columnas = ColumnasAuditoria(
+            iva=s["iva"], base=s["base"], base2=s["base2"], retefuente=s["ret"], reteiva=s["reteiva"],
+            iva_dc=s["iva_dc"], base_dc=s["base_dc"], base2_dc=s["base2_dc"],
         )
-        self.app.ejecutor.lanzar(conciliador.ejecutar, self._on_exito, self._on_error, "conciliación")
+        ruta, hojas = self.app.file_path.get(), {k: v.get().strip() for k, v in self.app.sheet_vars.items()}
+        progreso = self.app.ejecutor.en_ui(self.agregar_log)
+
+        def conciliar():  # en segundo plano: leer los datos compartidos puede tardar (carpeta de red)
+            return ConciliadorAuditoria(ruta, hojas, columnas=columnas, datos=datos_auditoria(), filtro_grupo=filtro,
+                                        progress_callback=progreso).ejecutar()
+
+        self.app.ejecutor.lanzar(conciliar, self._on_exito, self._on_error, "conciliación")
 
     def _finalizar(self, exito):
         self.ocupada = False
@@ -113,14 +118,14 @@ class EjecucionPage(Pagina):
         self.app.set_indicador(PALETTE["success"] if exito else PALETTE["danger"])
         self.app.set_estado("Listo")
 
-    def _on_exito(self, resumen):
+    def _on_exito(self, resultado):
         self._finalizar(True)
         self.agregar_log(
-            f"Filas procesadas: {resumen['filas_procesadas']} | "
-            f"Personales excluidas: {resumen['filas_personales']} | "
-            f"Sin pareja: {resumen['filas_sin_pareja']}"
+            f"Filas procesadas: {resultado.filas_procesadas} | "
+            f"Personales excluidas: {resultado.filas_personales} | "
+            f"Sin pareja: {resultado.filas_sin_pareja}"
         )
-        self.df_acta = resumen.get("df_completo")
+        self.df_acta = resultado.conciliacion.df_completo
         messagebox.showinfo("Completado", "La conciliación finalizó con éxito.")
 
     def _on_error(self, mensaje, es_sistema):

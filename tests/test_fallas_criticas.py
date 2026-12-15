@@ -12,13 +12,13 @@ from tests.base import PruebaBase
 
 from core.config import IMPUESTOS_ADICIONALES, ORDEN
 from data.autorretenedores_repo import GestorAutorretenedores
-from services.conciliacion import escritura, preparacion as prep
-from services.conciliacion.alertas import a_fecha
-from services.conciliacion.emparejamiento import NOVEDAD_CEROS, unificar_dian_vs_cont
-from services.movimientos_service import TransformadorMovimientos
-from shared import excel_io
-from shared.archivos import respaldar
-from shared.dataframes import a_numero, sumar_columnas
+from motor_auditor.conciliacion import escritura, preparacion as prep
+from motor_auditor.conciliacion.alertas import a_fecha
+from motor_auditor.conciliacion.emparejamiento import NOVEDAD_CEROS, unificar_dian_vs_cont
+from motor_auditor.movimientos import TransformadorMovimientos
+from motor_auditor.excel import io_excel as excel_io
+from motor_auditor.comun.archivos import respaldar
+from motor_auditor.comun.dataframes import a_numero, sumar_columnas
 
 
 def token(filas):
@@ -203,7 +203,7 @@ class TestDineroEnFormatoLocal(PruebaBase):
 class TestFilasFantasmaConColumnaAVacia(PruebaBase):
     def test_lectura_y_escritura_coinciden(self):
         import os
-        from shared.excel_io import cargar_hoja_encabezado_variable
+        from motor_auditor.excel.io_excel import cargar_hoja_encabezado_variable
         ruta = os.path.join(tempfile.mkdtemp(), "libro.xlsx")
         wb = Workbook()
         ws = wb.active
@@ -220,7 +220,7 @@ class TestFilasFantasmaConColumnaAVacia(PruebaBase):
 class TestLecturaUnicaDeFechas(PruebaBase):
     def test_seriales_fechas_reales_y_texto(self):
         from datetime import datetime
-        from shared.fechas import a_fecha as leer
+        from motor_auditor.comun.fechas import a_fecha as leer
         fechas = leer(pd.Series([45000, datetime(2025, 9, 10), '2025-09-10 08:00:00', '10/09/2025', None, 'x']))
         self.assertEqual([f.strftime('%Y-%m-%d') if pd.notna(f) else None for f in fechas],
                          ['2023-03-15', '2025-09-10', '2025-09-10', '2025-09-10', None, None])

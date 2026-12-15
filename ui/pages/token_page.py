@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from core.config import OPTIONAL_SHEETS, SHEET_LABELS, TOKEN_SHEETS
-from services.token_service import FormateadorToken
+from motor_auditor.token import FormateadorToken
 from ui.pages.base import Pagina, asignar_hojas
 from ui.widgets import boton_primario, card, encabezado_card, habilitar_boton
 

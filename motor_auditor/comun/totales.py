@@ -36,7 +36,7 @@ def agregar_fila_totales_ws(ws, columnas, fila_inicio, fila_fin, columna_etiquet
     """Escribe TOTALES y =SUBTOTAL(9, ...) en `columnas` (índices 1-based) una fila debajo de los datos."""
     if fila_fin < fila_inicio or not columnas:
         return None
-    from shared.excel_io import registrar_valor_formula
+    from motor_auditor.excel.io_excel import registrar_valor_formula
 
     fila = fila_fin + 1
     etiqueta = ws.cell(row=fila, column=columna_etiqueta, value=MARCA_TOTALES)

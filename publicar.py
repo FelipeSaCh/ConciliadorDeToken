@@ -9,8 +9,8 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 import actualizador as act  # noqa: E402
 from actualizador import __version__  # noqa: E402
-from shared.archivos import escritura_atomica, guardar_json_atomico  # noqa: E402
-from shared.consola import salir  # noqa: E402
+from motor_auditor.comun.archivos import escritura_atomica, guardar_json_atomico  # noqa: E402
+from consola import salir  # noqa: E402
 
 
 def main() -> None:

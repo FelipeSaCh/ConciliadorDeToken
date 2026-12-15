@@ -3,7 +3,7 @@ import pandas as pd
 from tests.base import PruebaBase
 
 from core.config import GUIA_ALERTAS
-from services.conciliacion.alertas import alertas_retencion, explicacion_alerta, tipo_alerta
+from motor_auditor.conciliacion.alertas import alertas_retencion, explicacion_alerta, tipo_alerta
 
 GASTO = "143505 - MERCANCIAS"
 RETE = "236540005 - Compras (2.5%)"

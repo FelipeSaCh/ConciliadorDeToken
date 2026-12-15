@@ -12,10 +12,11 @@ from tests.base import PruebaBase
 from tests.libro_prueba import HOJAS, SERIALES, crear_libro
 
 from data.autorretenedores_repo import GestorAutorretenedores
-from services.conciliacion import ConciliadorAuditoria
-from services.conciliacion.preparacion import completar_columnas_token
-from services.token_service import FormateadorToken
-from shared.hojas import resolver_hojas
+from motor_auditor.conciliacion import ColumnasAuditoria, ConciliadorAuditoria
+from motor_auditor.datos import DatosAuditoria
+from motor_auditor.conciliacion.preparacion import completar_columnas_token
+from motor_auditor.token import FormateadorToken
+from motor_auditor.excel.hojas import resolver_hojas
 
 LISTADO = pd.DataFrame([{"NIT": "860001942", "COMENTARIO": "AUTORRETENEDORES"}])
 
@@ -31,9 +32,10 @@ class PruebaLibro(PruebaBase):
         self.mensajes = []
 
     def conciliar(self, ruta, hojas=None):
+        columnas = ColumnasAuditoria(iva=[SERIALES["iva"]], base=[SERIALES["base"]], retefuente=[SERIALES["ret"]])
         return ConciliadorAuditoria(
-            ruta, hojas or HOJAS, seriales_iva=[SERIALES["iva"]], seriales_base=[SERIALES["base"]],
-            seriales_ret=[SERIALES["ret"]], filtro_grupo="Ambos", progress_callback=self.mensajes.append,
+            ruta, hojas or HOJAS, columnas=columnas, datos=DatosAuditoria.de_fabrica(LISTADO), filtro_grupo="Ambos",
+            progress_callback=self.mensajes.append,
         ).ejecutar()
 
     @staticmethod
@@ -109,7 +111,7 @@ class TestPersonales(PruebaLibro):
     def test_personal_desde_la_primera_ejecucion(self):
         ruta = crear_libro(self.dir / "libro.xlsx", tipos={"800333444": "PERSONAL"})
         resumen = self.conciliar(ruta)
-        self.assertEqual(resumen["filas_personales"], 1)
+        self.assertEqual(resumen.filas_personales, 1)
         dvc = self.hoja(ruta, "DIAN VS CONT").fillna("")
         dian = dvc[dvc["Num.Ext"] == "FV200"]
         self.assertTrue(dian["NOVEDAD CRUCE"].str.startswith("DIAN - Gasto Personal").any())
@@ -119,9 +121,9 @@ class TestPersonales(PruebaLibro):
 
     def test_personal_marcado_en_reproceso(self):
         ruta = crear_libro(self.dir / "libro.xlsx")
-        self.assertEqual(self.conciliar(ruta)["filas_personales"], 0)
+        self.assertEqual(self.conciliar(ruta).filas_personales, 0)
         self.cambiar(ruta, "contabilidad", "C5", "PERSONAL")
-        self.assertEqual(self.conciliar(ruta)["filas_personales"], 1)
+        self.assertEqual(self.conciliar(ruta).filas_personales, 1)
         token = self.hoja(ruta, "Token")
         self.assertEqual(token.loc[token["Num.Ext"] == "FV200", "CONCEPTO"].iat[0], "PERSONAL RESTAURANTE")
         fila = token.index[token["Num.Ext"] == "FV200"][0] + 2
@@ -132,7 +134,7 @@ class TestPersonales(PruebaLibro):
         ruta = crear_libro(self.dir / "libro.xlsx", tipos={"800333444": "PERSONAL"})
         self.conciliar(ruta)
         self.cambiar(ruta, "contabilidad", "C5", "GASTO")
-        self.assertEqual(self.conciliar(ruta)["filas_personales"], 0)
+        self.assertEqual(self.conciliar(ruta).filas_personales, 0)
         dvc = self.hoja(ruta, "DIAN VS CONT").fillna("")
         self.assertFalse(dvc["NOVEDAD CRUCE"].str.contains("Personal").any())
 
@@ -142,7 +144,7 @@ class TestPersonales(PruebaLibro):
         self.cambiar(ruta, "contabilidad", "C5", "PERSONAL")
         self.cambiar(ruta, "contabilidad", "E5", "GASTO RESTAURANTE")  # valor viejo escrito a mano
         self.mensajes.clear()
-        self.assertEqual(self.conciliar(ruta)["filas_personales"], 1)
+        self.assertEqual(self.conciliar(ruta).filas_personales, 1)
         self.assertTrue(any("TIPO-DETALLE distinto" in m for m in self.mensajes))
 
 
@@ -151,7 +153,7 @@ class TestHojas(PruebaLibro):
         ruta = crear_libro(self.dir / "libro.xlsx", nombre_conta="Contabilidad 2026", nombre_terceros="Terceros ",
                            tipos={"800333444": "PERSONAL"})
         resumen = self.conciliar(ruta)
-        self.assertEqual(resumen["filas_personales"], 1)
+        self.assertEqual(resumen.filas_personales, 1)
         self.assertTrue(any("se usa 'Contabilidad 2026'" in m for m in self.mensajes))
         token = self.hoja(ruta, "Token")
         self.assertEqual((token["TERCERO"] == "CREADO").sum(), 2)

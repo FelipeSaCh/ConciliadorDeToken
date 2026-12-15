@@ -10,11 +10,11 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from services.conciliacion.alertas import (
+from motor_auditor.conciliacion.alertas import (
     COL_ALERTAS, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, SEPARADOR_ALERTAS, explicacion_alerta, tipo_alerta,
 )
-from shared.formato import escapar_xml, nit_texto
-from shared.texto import normalizar_num_ext
+from motor_auditor.comun.formato import escapar_xml, nit_texto
+from motor_auditor.comun.texto import normalizar_num_ext
 
 ORIGENES = {1: "DIAN", 2: "CONTAB.", 3: "DEVOL."}
 SIN_SOPORTE = "Costo e IVA sin soporte electrónico (art. 771-2 E.T.)"
@@ -49,7 +49,7 @@ def _texto(serie):
 
 def _desde_dian_vs_cont(df):
     """Reconstruye el resultado de la conciliación desde la hoja DIAN VS CONT ya escrita en el libro."""
-    from services.conciliacion.emparejamiento import marcar_diferencias_valores
+    from motor_auditor.conciliacion.emparejamiento import marcar_diferencias_valores
 
     df = df.reset_index(drop=True).rename(columns={ENCABEZADO_NOVEDAD: 'Novedad', ENCABEZADO_ALERTA: COL_ALERTAS})
     es_totales = df.astype(str).apply(lambda c: c.str.upper().str.contains(MARCA_TOTALES, regex=False)).any(axis=1)
@@ -122,8 +122,8 @@ def cargar_auditoria_guardada(ruta):
 
     Usa la hoja DIAN VS CONT (acta completa); si no existe, una hoja con la columna ALERTA (solo alertas).
     """
-    from shared.excel_io import hojas_de, leer_excel
-    from core.errors import ErrorUsuario
+    from motor_auditor.excel.io_excel import hojas_de, leer_excel
+    from motor_auditor.errores import ErrorUsuario
 
     hojas = hojas_de(ruta)
     if HOJA_RESULTADO in hojas:

@@ -10,9 +10,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-from core.config import ASSETS_DIR  # noqa: E402
+from motor_auditor.constantes import ARCHIVO_TABLA_FABRICA  # noqa: E402
 from data import parametros_repo, tabla_retenciones_repo  # noqa: E402
-from shared import excel_io  # noqa: E402
+from motor_auditor.excel import io_excel as excel_io  # noqa: E402
 
 
 class PruebaBase(unittest.TestCase):
@@ -24,7 +24,7 @@ class PruebaBase(unittest.TestCase):
             parche.start()
             self.addCleanup(parche.stop)
         parche = mock.patch.object(tabla_retenciones_repo, "cargar",
-                                   side_effect=lambda: tabla_retenciones_repo._desde_excel(ASSETS_DIR / "TABLA_DE_RETENCIONES.xlsx"))
+                                   side_effect=lambda: tabla_retenciones_repo.desde_excel(ARCHIVO_TABLA_FABRICA))
         parche.start()
         self.addCleanup(parche.stop)
         # Las copias de respaldo del libro van a una carpeta temporal, no a la del usuario

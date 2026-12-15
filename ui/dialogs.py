@@ -385,7 +385,7 @@ def _panel_consulta(dlg, titulo_selector, opciones, valor_inicial, info_titulo, 
 
 def _listas_y_prefijo(izq, titulos):
     """Listas de prefijos + campo Prefijo con nombre PUC. Devuelve (listas, var_prefijo, marco_botones)."""
-    from shared.cuentas import nombre_cuenta
+    from motor_auditor.comun.cuentas import nombre_cuenta
 
     listas = {}
     fila = 0
@@ -418,7 +418,8 @@ def configurar_categorias_cuentas(parent):
     """Ventana para consultar y editar qué cuentas se marcan en cada categoría de seriales. True si se guardó."""
     from core.config import CATEGORIAS_EXCLUYENTES, CATEGORY_COLORS, ETIQUETAS_CATEGORIAS, INFO_CATEGORIAS
     from data import parametros_repo
-    from shared.cuentas import clasificar, cuentas_puc, nombre_cuenta, recargar_reglas
+    from data.parametros_repo import recargar_reglas
+    from motor_auditor.comun.cuentas import clasificar, cuentas_puc, nombre_cuenta
 
     reglas = {c: {k: list(v) for k, v in r.items()} for c, r in parametros_repo.cargar_reglas().items()}
     puc = cuentas_puc()
@@ -541,13 +542,14 @@ def configurar_conceptos_retencion(parent):
     """Consulta y edición de las cuentas que definen el concepto de base mínima (compras, servicios...)."""
     from core.config import ETIQUETAS_CONCEPTOS, INFO_CONCEPTOS
     from data import parametros_repo
-    from shared.cuentas import cuentas_puc, nombre_cuenta, pertenece_a_categoria
+    from motor_auditor.comun.cuentas import cuentas_puc, nombre_cuenta, pertenece_a_categoria
 
     conceptos = {k: dict(v) for k, v in parametros_repo.cargar_conceptos().items()}
     etiquetas = {v: k for k, v in ETIQUETAS_CONCEPTOS.items()}
     puc = cuentas_puc()
-    universo = [(c, n, "gasto") for c, n in puc.items() if pertenece_a_categoria(c, "base")]
-    universo += [(c, n, "retencion") for c, n in puc.items() if pertenece_a_categoria(c, "autorretenedor")]
+    reglas = parametros_repo.reglas_actuales()
+    universo = [(c, n, "gasto") for c, n in puc.items() if pertenece_a_categoria(c, "base", reglas)]
+    universo += [(c, n, "retencion") for c, n in puc.items() if pertenece_a_categoria(c, "autorretenedor", reglas)]
     tipos = {"gasto": "Gasto/costo", "retencion": "Retención"}
 
     dlg = Dialogo(parent, "Cuentas por concepto de base mínima", ancho=1100, alto=620, min_ancho=820,

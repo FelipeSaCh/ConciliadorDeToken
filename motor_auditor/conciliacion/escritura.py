@@ -6,16 +6,16 @@ import pandas as pd
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from core.config import (
+from motor_auditor.constantes import (
     ALERTA_FILL_COLOR, DUPLICADO_FILL_COLOR, OUTPUT_SHEETS_TO_HIDE, RED_FILL_COLOR,
 )
-from core.errors import ErrorSistema, ErrorUsuario
-from services.conciliacion.alertas import (
+from motor_auditor.errores import ErrorSistema, ErrorUsuario
+from motor_auditor.conciliacion.alertas import (
     COL_ALERTAS, COL_DETALLE_RET, ENCABEZADO_ALERTA, ENCABEZADO_NOVEDAD, COL_DETALLE_RETEIVA, COL_TARIFA_RET, COL_TARIFA_RETEIVA, diccionario_autorretenedores,
 )
-from shared.excel_io import escritor_excel
-from shared.texto import VALORES_NULOS, es_nota_credito, normalizar_nit
-from shared.totales import agregar_fila_totales_ws, quitar_filas_totales_ws
+from motor_auditor.excel.io_excel import escritor_excel
+from motor_auditor.comun.texto import VALORES_NULOS, es_nota_credito, normalizar_nit
+from motor_auditor.comun.totales import agregar_fila_totales_ws, quitar_filas_totales_ws
 
 COLUMNAS_INYECTADAS = [
     ('AUTORRETENCION', 'auto', "cc99ff", None),

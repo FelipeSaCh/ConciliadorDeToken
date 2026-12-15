@@ -2,13 +2,13 @@
 import numpy as np
 import pandas as pd
 
-from core.config import COLUMNAS_DIAN_VS_CONT, IMPUESTOS_ADICIONALES, ORDEN
-from core.errors import ErrorUsuario
-from shared.dataframes import (
+from motor_auditor.constantes import COLUMNAS_DIAN_VS_CONT, IMPUESTOS_ADICIONALES, ORDEN
+from motor_auditor.errores import ErrorUsuario
+from motor_auditor.comun.dataframes import (
     a_numero, buscar_columna, columna_o_vacio, contiene, es_personal, quitar_filas_vacias, sumar_columnas,
 )
-from shared.totales import quitar_fila_totales
-from shared.texto import (
+from motor_auditor.comun.totales import quitar_fila_totales
+from motor_auditor.comun.texto import (
     limpiar_codigo, mascara_duplicados, normalizar_nit, normalizar_num_ext, tiene_caracter_especial,
 )
 
