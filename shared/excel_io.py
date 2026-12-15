@@ -1,6 +1,7 @@
 import importlib.util
 import shutil
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import pandas as pd
@@ -108,9 +109,29 @@ def _publicar(ruta, tmp, wb):
     respaldar_libro(ruta)
 
 
+_YA_RESPALDADOS = ContextVar('libros_respaldados', default=None)
+
+
+@contextmanager
+def respaldo_unico():
+    """Dentro del bloque, cada libro se respalda solo en su PRIMER guardado. Un proceso que guarda el libro varias
+    veces (la conciliación: Token y resultados) deja como respaldo el original, no una copia intermedia."""
+    marca = _YA_RESPALDADOS.set(set())
+    try:
+        yield
+    finally:
+        _YA_RESPALDADOS.reset(marca)
+
+
 def respaldar_libro(ruta):
     """Copia del libro del usuario antes de reemplazarlo (carpeta respaldos, últimas N por libro): openpyxl descarta
     gráficos, formas y otros objetos que no soporta, y así siempre hay forma de recuperar el original."""
+    hechos = _YA_RESPALDADOS.get()
+    if hechos is not None:
+        clave = str(Path(ruta).resolve()).lower()
+        if clave in hechos:
+            return
+        hechos.add(clave)
     try:
         respaldar(ruta, CARPETA_RESPALDOS, conservar=RESPALDOS_POR_LIBRO)
     except OSError as e:  # sin espacio o sin permisos: se avisa, pero no impide guardar

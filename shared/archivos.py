@@ -92,14 +92,20 @@ def bloqueo(ruta, espera=15.0, vencimiento=120.0):
 
 
 def respaldar(ruta, carpeta, conservar=5):
-    """Copia 'ruta' a 'carpeta' como <nombre>_<AAAAMMDD-HHMMSS><ext> y borra las copias más viejas del mismo archivo
+    """Copia 'ruta' a 'carpeta' como <nombre>_<AAAAMMDD-HHMMSS-microsegundos><ext> y borra las copias más viejas del mismo archivo
     (deja 'conservar'). Devuelve la ruta de la copia."""
     ruta, carpeta = Path(ruta), Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
-    copia = carpeta / f"{ruta.stem}_{datetime.now().strftime('%Y%m%d-%H%M%S')}{ruta.suffix}"
+    ahora = datetime.now()
+    sello, micro = ahora.strftime('%Y%m%d-%H%M%S'), ahora.microsecond
+    copia = carpeta / f"{ruta.stem}_{sello}-{micro:06d}{ruta.suffix}"
+    while copia.exists():  # dos copias en el mismo instante: nunca se pisa una anterior
+        micro += 1
+        copia = carpeta / f"{ruta.stem}_{sello}-{micro:06d}{ruta.suffix}"
     shutil.copy2(ruta, copia)
-    patron = re.compile(re.escape(ruta.stem) + r"_\d{8}-\d{6}" + re.escape(ruta.suffix), re.I)
-    anteriores = sorted(p for p in carpeta.iterdir() if patron.fullmatch(p.name))
+    patron = re.compile(re.escape(ruta.stem) + r"_(\d{8}-\d{6})(?:-(\d+))?" + re.escape(ruta.suffix), re.I)
+    coincidencias = [(m, p) for p in carpeta.iterdir() if (m := patron.fullmatch(p.name))]
+    anteriores = [p for m, p in sorted(coincidencias, key=lambda x: (x[0].group(1), int(x[0].group(2) or 0)))]
     for vieja in anteriores[:-conservar] if conservar else ():
         try:
             vieja.unlink()

@@ -8,7 +8,9 @@ from shared.dataframes import (
     a_numero, buscar_columna, columna_o_vacio, contiene, es_personal, quitar_filas_vacias, sumar_columnas,
 )
 from shared.totales import quitar_fila_totales
-from shared.texto import limpiar_codigo, mascara_duplicados, normalizar_num_ext, tiene_caracter_especial
+from shared.texto import (
+    limpiar_codigo, mascara_duplicados, normalizar_nit, normalizar_num_ext, tiene_caracter_especial,
+)
 
 PRIORIDAD_DIAN, PRIORIDAD_CONT, PRIORIDAD_DEVOL = 1, 2, 3
 
@@ -40,15 +42,39 @@ def completar_columnas_token(df):
     return df
 
 
+def _nits(df, nombre):
+    col = buscar_columna(df.columns, *nombre) if isinstance(nombre, tuple) else buscar_columna(df.columns, nombre)
+    return df[col].map(normalizar_nit) if col else pd.Series('', index=df.index)
+
+
 def mapas_impuestos(df):
-    """{columna: {Num.Ext normalizado: total}} para OTROS IMPUESTOS y RETENCIONES."""
-    claves = normalizar_num_ext(df['Num.Ext'])
+    """{columna: {(Num.Ext normalizado, NIT): total}} para OTROS IMPUESTOS y RETENCIONES.
+
+    Se calcula con el Token ya filtrado (sin Application Response ni el grupo excluido). Cada factura (Num.Ext + NIT
+    emisor) cuenta una sola vez aunque esté repetida, y se registra con el NIT del emisor y del receptor (compras y
+    ventas). La clave (Num.Ext, '') solo existe si el folio es de un único emisor: sirve a los registros contables
+    sin NIT reconocible, sin sumar facturas de terceros distintos."""
+    num = normalizar_num_ext(df['Num.Ext'])
+    emisor, receptor = _nits(df, 'NIT Emisor'), _nits(df, 'NIT Receptor')
+    unicas = (num != '') & ~pd.concat([num, emisor], axis=1).duplicated()
+    emisores_por_folio = emisor[unicas].groupby(num[unicas]).transform('nunique')
     mapas = {}
     for col in IMPUESTOS_ADICIONALES:
-        mapa = df.groupby(claves)[col].sum().to_dict()
-        mapa.pop('', None)
+        valores, mapa = a_numero(df[col]), {}
+        for i in df.index[unicas]:
+            v = valores[i]
+            mapa[(num[i], emisor[i])] = v
+            if receptor[i]:
+                mapa.setdefault((num[i], receptor[i]), v)
+            if emisores_por_folio[i] == 1:
+                mapa[(num[i], '')] = v
         mapas[col] = mapa
     return mapas
+
+
+def _impuesto_token(mapa, claves, nits):
+    return pd.Series([mapa.get((k, n), mapa.get((k, ''), 0)) if k else 0 for k, n in zip(claves, nits)],
+                     index=claves.index, dtype=float)
 
 
 def marcar_novedades_token(df, filtro_grupo):
@@ -120,8 +146,9 @@ def procesar_seriales(df_aud, seriales_iva, seriales_base, seriales_base2, mapas
         res[destino] = -sumar_columnas(df_aud, cols).abs() if cols else 0
 
     claves = normalizar_num_ext(res['Num.Ext'])
+    nits = _nits(df_aud, ('Nit/C.C.', 'NIT'))
     for col in IMPUESTOS_ADICIONALES:
-        res[col] = claves.map(mapas_impuestos[col]).fillna(0) if mapas_impuestos else 0
+        res[col] = _impuesto_token(mapas_impuestos[col], claves, nits) if mapas_impuestos else 0
     return res[['Num.Ext', 'BASE', 'BASE_2', 'IVA', *IMPUESTOS_ADICIONALES]]
 
 

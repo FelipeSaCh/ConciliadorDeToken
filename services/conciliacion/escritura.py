@@ -143,7 +143,10 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
         0,
     )
     if not header_row:
-        return
+        raise ErrorUsuario(
+            f"No se encontró el encabezado (columna DETALLE) en las primeras 19 filas de la hoja '{nombre_hoja}'. "
+            "No se escribieron los resultados de la conciliación."
+        )
 
     encabezado = lambda c: str(ws.cell(row=header_row, column=c).value).strip().upper()
     quitar_filas_totales_ws(ws, header_row)
@@ -162,17 +165,25 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
     for c in sorted(a_borrar, reverse=True):
         ws.delete_cols(c)
 
+    # Las columnas se inyectan después de DETALLE (la que se llame exactamente así; si no hay, la primera que lo
+    # contenga). Antes ganaba la ÚLTIMA columna con 'DETALLE' en el nombre y se usaba como si fuera el tercero.
+    columnas = range(1, ws.max_column + 1)
+    col_detalle = (next((c for c in columnas if encabezado(c) == 'DETALLE'), 0)
+                   or next((c for c in columnas if 'DETALLE' in encabezado(c)), 0))
+    if not col_detalle:
+        raise ErrorUsuario(f"La hoja '{nombre_hoja}' no tiene la columna DETALLE. No se escribieron los resultados.")
     col_tercero = col_nit = col_tipo = 0
-    for c in range(1, ws.max_column + 1):
+    for c in columnas:
         val = encabezado(c)
-        if 'DETALLE' in val:
+        if c == col_detalle:
+            continue
+        if val == 'TERCERO' and not col_tercero:
             col_tercero = c
         elif re.match(r'^(NIT|C\.C)', val) and not col_nit:
             col_nit = c
         elif 'TIPO' in val and not col_tipo:
             col_tipo = c
-    if not col_tercero:
-        return
+    col_tercero = col_tercero or col_detalle
 
     registros = df_res.to_dict('records')
     vacio = {}
@@ -218,7 +229,7 @@ def inyectar_columnas(wb, nombre_hoja, df_res, dict_auto):
         )
     filas.sort(key=_clave_orden_auditoria)
 
-    idx_insert = col_tercero + 1
+    idx_insert = col_detalle + 1
     n_iny = len(COLUMNAS_INYECTADAS)
     ws.insert_cols(idx_insert, amount=n_iny)
     for offset, (titulo, _, color, _) in enumerate(COLUMNAS_INYECTADAS):

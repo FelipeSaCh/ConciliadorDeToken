@@ -204,10 +204,25 @@ def detalle_retencion(valores, base):
     return ' / '.join(t for t in tarifas if t), ' / '.join(_detalle_cuenta(c) for c in cuentas.index)
 
 
+_MESES_EN = {'ene': 'Jan', 'feb': 'Feb', 'mar': 'Mar', 'abr': 'Apr', 'may': 'May', 'jun': 'Jun', 'jul': 'Jul',
+             'ago': 'Aug', 'sep': 'Sep', 'set': 'Sep', 'oct': 'Oct', 'nov': 'Nov', 'dic': 'Dec'}
+_PATRON_MES_ES = re.compile(
+    r'\b(ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|may(?:o)?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|'
+    r'sep(?:t(?:iembre)?)?|set(?:iembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)\.?\b', re.IGNORECASE)
+
+
+def _meses_en_ingles(texto):
+    """'Ene-05-2025' / '5 de agosto de 2025' -> nombres de mes que entiende pandas (MOVS_AUD escribe 'Mes-Dia-Año'
+    con meses en español: 'Ene', 'Abr', 'Ago' y 'Dic' quedaban sin fecha)."""
+    return (texto.str.replace(_PATRON_MES_ES, lambda m: _MESES_EN[m.group(1)[:3].lower()], regex=True)
+            .str.replace(r'\s+de\s+', ' ', regex=True))
+
+
 def a_fecha(serie):
     if pd.api.types.is_datetime64_any_dtype(serie):
         return serie
     texto = serie.map(lambda v: v.isoformat() if hasattr(v, 'isoformat') else str(v)).str.strip()
+    texto = _meses_en_ingles(texto)
     iso = texto.str.match(r'^\d{4}-\d{1,2}-\d{1,2}')
     fechas = pd.Series(pd.NaT, index=serie.index, dtype='datetime64[ns]')
     fechas[iso] = pd.to_datetime(texto[iso].str[:10], errors='coerce', format='%Y-%m-%d')

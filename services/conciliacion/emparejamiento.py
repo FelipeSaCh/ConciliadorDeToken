@@ -14,6 +14,8 @@ from services.conciliacion.preparacion import (
 )
 
 SIMILITUD_MINIMA = 0.40
+NOVEDAD_CEROS = 'Num.Ext con ceros de relleno (revisar)'
+ORIGEN_POR_PRIORIDAD = {PRIORIDAD_DIAN: 'DIAN', PRIORIDAD_CONT: 'CONT', PRIORIDAD_DEVOL: 'DEVOL'}
 
 
 @dataclass
@@ -53,7 +55,14 @@ def emparejar_codicioso(candidatos):
 
 
 def _recontar_parejas(df, mask):
-    df.loc[mask, 'Conteo_Pareja'] = df[mask].groupby('Num.Ext_Clean')['Num.Ext_Clean'].transform('count')
+    """Conteo_Pareja = filas del grupo de Num.Ext, solo si el grupo tiene al menos una fila DIAN y una contable
+    (CONT o DEVOL); si no, 1. Dos facturas DIAN (o dos registros contables) con el mismo folio no son pareja."""
+    sub = df.loc[mask, ['Num.Ext_Clean', 'Prioridad_Fila']]
+    claves = sub['Num.Ext_Clean']
+    conteo = claves.groupby(claves).transform('count')
+    con_dian = (sub['Prioridad_Fila'] == PRIORIDAD_DIAN).groupby(claves).transform('any')
+    con_contable = sub['Prioridad_Fila'].isin([PRIORIDAD_CONT, PRIORIDAD_DEVOL]).groupby(claves).transform('any')
+    df.loc[mask, 'Conteo_Pareja'] = conteo.where(con_dian & con_contable, 1)
 
 
 def _agregar_novedad(df, mask, texto):
@@ -307,8 +316,11 @@ def unificar_dian_vs_cont(df_auditoria, df_aud_comp, df_res_auditoria, df_autorr
 
     col_nombre = 'Nombre Emisor' if 'Nombre Emisor' in df.columns else 'TERCERO'
     mask_totales = df[col_nombre].fillna('').astype(str).str.strip().str.upper() == 'TOTALES'
-    mask_ceros = df['Num.Ext_Clean'].fillna('').astype(str).str.contains('0000000000')
-    df = df[~(mask_totales | mask_ceros)].reset_index(drop=True)
+    df = df[~mask_totales].reset_index(drop=True)
+    # Num.Ext con 10 ceros seguidos (folio de relleno): antes se eliminaba sin rastro; ahora queda visible, fuera
+    # del cruce, con su novedad
+    ceros = df['Num.Ext_Clean'].fillna('').astype(str).str.contains('0000000000') & (df['Novedad'] == '')
+    df.loc[ceros, 'Novedad'] = df.loc[ceros, 'Prioridad_Fila'].map(ORIGEN_POR_PRIORIDAD) + ' - ' + NOVEDAD_CEROS
 
     # Emparejamiento exacto + flexible solo para registros aptos
     df['Conteo_Pareja'] = 1

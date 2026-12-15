@@ -7,12 +7,12 @@ from core.errors import ErrorSistema, ErrorUsuario, HojaNoEncontradaError, Repor
 from data import tabla_retenciones_repo
 from data.autorretenedores_repo import GestorAutorretenedores
 from shared.dataframes import limpiar_encabezados, quitar_filas_vacias
-from shared.excel_io import cargar_hoja_encabezado_variable, hojas_de
+from shared.excel_io import cargar_hoja_encabezado_variable, hojas_de, respaldo_unico
 from shared.hojas import resolver_hojas
 from shared.totales import quitar_fila_totales
 from services.conciliacion import preparacion as prep
 from services.conciliacion.alertas import alertas_retencion, diccionario_autorretenedores, tipo_alerta
-from services.conciliacion.emparejamiento import unificar_dian_vs_cont
+from services.conciliacion.emparejamiento import NOVEDAD_CEROS, unificar_dian_vs_cont
 from services.conciliacion.escritura import escribir_resultados
 from services.token_service import FormateadorToken
 
@@ -115,12 +115,16 @@ class ConciliadorAuditoria(Reportador):
             self._reportar(f"  Alerta - {texto}: {cantidad}")
 
     def ejecutar(self):
+        # Un solo respaldo por ejecución: el del libro original, antes del primer guardado (formateo del Token)
+        with respaldo_unico():
+            return self._ejecutar()
+
+    def _ejecutar(self):
         hojas = self._validar_archivo()
         self._asegurar_token_formateado()
 
         self._reportar("Cargando hoja de Token procesado...")
         df_token = prep.completar_columnas_token(self._cargar_token())
-        mapas_impuestos = prep.mapas_impuestos(df_token)
         df_token = quitar_filas_vacias(
             df_token, [c for c in ('CONCEPTO', 'TERCERO', 'TIPO', 'BASE', 'Num.Ext') if c in df_token.columns]
         )
@@ -143,6 +147,7 @@ class ConciliadorAuditoria(Reportador):
 
         df_token, personales, mask_ignorar, n_duplicados = prep.marcar_novedades_token(df_token, self.filtro_grupo)
         self._reportar(f"Se detectaron {n_duplicados} registros duplicados en Token (excluyendo Personales)")
+        mapas_impuestos = prep.mapas_impuestos(df_token)
         df_resultado = prep.construir_resultado(df_token, personales, mask_ignorar)
         df_auditoria = prep.construir_auditoria(df_token)
 
@@ -159,6 +164,10 @@ class ConciliadorAuditoria(Reportador):
             seriales_base_dc=self.seriales_base_dc, seriales_base2_dc=self.seriales_base2_dc,
             mapa_otros_imp=mapas_impuestos, perfil=self.perfil,
         )
+        n_ceros = int(res.df_completo['Novedad'].astype(str).str.contains(NOVEDAD_CEROS, regex=False).sum())
+        if n_ceros:
+            self._reportar(f"ATENCIÓN: {n_ceros} registro(s) con Num.Ext de ceros de relleno quedan fuera del cruce; "
+                           f"revíselos en 'DIAN VS CONT' (novedad '{NOVEDAD_CEROS}').")
         self._reportar("Alertas tributarias detectadas:")
         self._reportar_alertas(res.df_completo['Alertas'])
 

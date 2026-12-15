@@ -98,9 +98,11 @@ class GestorAutorretenedores:
 
     @classmethod
     def _cargar_datos(cls):
+        """Lee el listado. Leer nunca escribe: si el archivo no existe se devuelve una lista vacía (un fallo pasajero
+        de la red no debe dejar un listado vacío en el servidor)."""
         cls._asegurar_carpeta()
         if not cls.ARCHIVO_DATOS.exists():
-            cls._escribir([])
+            return []
         try:
             return cls._leer(cls.ARCHIVO_DATOS)
         except json.JSONDecodeError as e:
@@ -292,6 +294,8 @@ class GestorAutorretenedores:
         """(registros, origen). Del servidor, guardando una copia local; si no se puede leer, de esa copia; si
         tampoco, vacío. 'origen' describe de dónde salió para avisarlo en la consola ('' si es el servidor)."""
         try:
+            if not cls.ARCHIVO_DATOS.exists():
+                raise FileNotFoundError(f"No se encontró el listado en el servidor: {cls.ARCHIVO_DATOS}")
             datos = cls._cargar_datos()
         except Exception as e:
             logger.warning(f"No se pudo cargar el listado de autorretenedores desde JSON: {e}")

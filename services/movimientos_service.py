@@ -13,6 +13,7 @@ from openpyxl.utils import get_column_letter
 
 from core.errors import ErrorSistema, ErrorUsuario, Reportador, logger
 from shared.cuentas import nombre_cuenta, ordenar_por_prefijos
+from shared.dataframes import a_numero
 from shared.excel_io import escritor_excel, leer_excel
 from shared.texto import clave_columna, limpiar_codigo
 from shared.totales import MARCA_TOTALES, agregar_fila_totales_ws
@@ -85,38 +86,6 @@ def _limpiar_textos(df: pd.DataFrame) -> pd.DataFrame:
         if any(k != v for k, v in limpio.items()):
             df[c] = valores.map(lambda v: limpio.get(v, v) if isinstance(v, str) else v)
     return df
-
-
-def _a_numero(serie: pd.Series) -> pd.Series:
-    """Numérico tolerante a texto: '1.234.567,89', '$ 1,234.56', '(1.000)' -> float. Convierte sobre valores únicos."""
-    if pd.api.types.is_numeric_dtype(serie):
-        return serie.fillna(0).astype(float)
-    num = pd.to_numeric(serie, errors="coerce")
-    pendientes = num.isna() & serie.notna()
-    es_texto = serie.map(lambda v: isinstance(v, str))
-    if serie[es_texto].str.contains(r",\d{1,2}\s*$|\d\.\d{3}\.\d{3}", regex=True).any():
-        pendientes |= es_texto  # columna en formato local (1.234,56): '12.500' son miles, no decimales
-    if pendientes.any():
-        def convertir(v):
-            s = re.sub(r"[^\d,.\-()]", "", str(v))
-            negativo = s.startswith("(") and s.endswith(")") or s.endswith("-")
-            s = s.strip("()-") if negativo else s.strip("()")
-            if re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
-                s = s.replace(".", "")
-            elif "," in s and "." in s:
-                s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
-            elif "," in s:
-                s = s.replace(",", ".") if re.search(r",\d{1,2}$", s) and s.count(",") == 1 else s.replace(",", "")
-            elif s.count(".") > 1:
-                s = s.replace(".", "")
-            try:
-                return -float(s) if negativo else float(s)
-            except ValueError:
-                return np.nan
-        unicos = serie[pendientes].astype(str).unique()
-        num = num.astype(float)
-        num[pendientes] = serie[pendientes].astype(str).map(dict(zip(unicos, map(convertir, unicos))))
-    return num.fillna(0).astype(float)
 
 
 def _separar_cuenta(serie: pd.Series) -> Tuple[pd.Series, pd.Series]:
@@ -372,7 +341,7 @@ class TransformadorMovimientos(Reportador):
         df = df[list(mapeo)].rename(columns=mapeo)
 
         if "VALOR" in df.columns and not {"DEBITO", "CREDITO"} <= set(df.columns):
-            valor = _a_numero(df.pop("VALOR"))
+            valor = a_numero(df.pop("VALOR"))
             if "NATURALEZA" in df.columns:
                 es_credito = df.pop("NATURALEZA").astype(str).str.strip().str.upper().str.startswith("C")
                 df["DEBITO"], df["CREDITO"] = valor.where(~es_credito, 0), valor.where(es_credito, 0)
@@ -422,7 +391,8 @@ class TransformadorMovimientos(Reportador):
             mes = df["Mes"].map(MESES_CORTOS).fillna(df["Mes"].astype(str))
             dia = limpiar_codigo(df["Dia"].astype(str), strip=False).str.zfill(2)
             anio = limpiar_codigo(df["Año"].astype(str), strip=False)
-            df["Fecha"] = mes + "-" + dia + "-" + anio
+            incompleta = df[["Año", "Mes", "Dia"]].isna().any(axis=1)
+            df["Fecha"] = (mes + "-" + dia + "-" + anio).where(~incompleta, "")  # antes: '<NA>-<NA>-<NA>'
             df.drop(columns=["Año", "Mes", "Dia"], inplace=True)
 
     @staticmethod
@@ -451,8 +421,8 @@ class TransformadorMovimientos(Reportador):
             df["Num.Ext"] = limpiar_codigo(df["Num.Ext"]).replace(['nan', 'None', '<NA>'], '')
 
         self._reportar("Aplicando cálculos numéricos y unificando registros duplicados...")
-        df["DEBITO"] = _a_numero(df["DEBITO"])
-        df["CREDITO"] = _a_numero(df["CREDITO"])
+        df["DEBITO"] = a_numero(df["DEBITO"])
+        df["CREDITO"] = a_numero(df["CREDITO"])
         df["VALOR_NETO"] = df["DEBITO"] - df["CREDITO"]
         df["CUENTA_CONCAT"] = df["CUENTA"] + " - " + df["NOM. CUENTA"].astype(str)
 
