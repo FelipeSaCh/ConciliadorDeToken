@@ -28,7 +28,7 @@ ARCHIVOS = (  # (archivo, ¿tiene valor de fábrica?)
 
 
 def _origen(nombre):
-    """(ruta, etiqueta) del primer origen disponible: servidor, copia local de este equipo o fábrica (assets)."""
+    """(ruta, etiqueta) del primer origen disponible: servidor, copia local de este equipo o fábrica (librería)."""
     candidatos = [(CARPETA_SERVIDOR / nombre, "servidor"), (BASE_DIR / nombre, "copia local")]
     if nombre == TABLA:
         candidatos.append((CARPETA_FABRICA / nombre, "fábrica"))

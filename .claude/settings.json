@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "graphify@anthropic-plugin-directory": true
+  }
+}

@@ -1,120 +1,91 @@
-# Conciliador de Tokens y Facturación (DIAN vs Contabilidad)
+# Auditor — Conciliador DIAN vs Contabilidad
 
-Este proyecto es una herramienta automatizada desarrollada en Python para realizar la conciliación de información fiscal de la DIAN frente a los registros contables y terceros de una compañía. El procesamiento se realiza a partir de un libro de Excel y genera reportes cruzados, formatos de moneda, resaltados condicionales y tablas automáticas.
+Aplicación de escritorio para Windows (Tkinter) que concilia las facturas electrónicas de la DIAN (hoja **Token**)
+contra la auditoría de comprobantes contables (hoja **AUD-COMP**) de un mismo libro de Excel, y escribe en ese libro
+los resultados, los resaltados y las alertas tributarias (retención en la fuente, reteIVA, IVA y soporte de factura,
+según el Estatuto Tributario).
 
-## Estructura del Proyecto
+El motor de conciliación es la librería **[motor-auditor](https://github.com/FelipeSaCh/motor_auditor)**, en su
+propio repositorio. Esta app es la interfaz, el manejo de los datos compartidos de la firma (servidor de red, copia
+local, modo portable) y el empaquetado.
 
-La arquitectura del proyecto está organizada de la siguiente manera:
+## Cómo funciona
 
 ```text
-Conciliador de token/
-│
-├── assets/               # Recursos gráficos (icono de la aplicación)
-├── venv/                 # Entorno virtual de Python (excluido en git)
-├── .gitignore            # Archivos y carpetas excluidos del control de versiones
-├── app.py                # Interfaz gráfica de usuario (GUI) en Tkinter
-├── config.py             # Configuración general y constantes de la aplicación
-├── errors.py             # Excepciones personalizadas y sistema de logs
-├── excel_engine.py       # Motor lógico de conciliación de datos de Excel
-├── main.py               # Script de entrada para lanzar la aplicación
-├── preview_widget.py     # Componente visual para la vista previa de hojas Excel
-├── version.py            # Centralización de la versión del programa
-├── CHANGELOG.md          # Historial detallado de cambios y versiones
-├── README.md             # Documentación general del proyecto (este archivo)
-└── requirements.txt      # Dependencias del proyecto para su ejecución
+ui (Tkinter)  →  data (repositorios de datos compartidos)  →  core (configuración, registro)  →  motor_auditor
 ```
 
----
+| Carpeta | Qué hace |
+|---|---|
+| `ui/` | Ventana principal (`app.py`, menú lateral `NAVEGACION`), páginas en `ui/pages/`, editores de parámetros (`dialogs.py`). Los procesos corren en segundo plano (`worker.py`) para no congelar la ventana. |
+| `data/` | Lee y guarda los datos editables compartidos: parámetros tributarios, categorías de cuentas, conceptos de retención, `TABLA_DE_RETENCIONES.xlsx` y el listado de autorretenedores. `data/auditoria.py` arma el `DatosAuditoria` que recibe el motor. |
+| `core/` | `config.py`: rutas, servidor, modo portable, textos; reexporta las constantes de la librería. `errors.py`: errores y archivo de registro. |
+| `tests/` | Pruebas de la capa de la app. Las del motor están en el repositorio de la librería. |
 
-## Requisitos Previos
+### Flujo en la interfaz
 
-Antes de ejecutar el proyecto, asegúrate de tener instalado:
-* **Python 3.8 o superior**
-* **Pip** (administrador de paquetes de Python)
+1. **Formatear token**: recalcula las columnas de la hoja Token (`CONCEPTO`, `TERCERO`, `TIPO`, `BASE`, `Num.Ext`…).
+2. **Movimientos**: pivota los movimientos contables a `MOVS_AUD` (una columna por cuenta).
+3. **Configurar auditoría**: elige las hojas y asigna las columnas de cuentas de AUD-COMP a las categorías IVA, base,
+   base 2, retefuente y reteIVA (preseleccionadas por el PUC).
+4. **Conciliar**: ejecuta el motor y escribe `DIAN VS CONT`, las columnas inyectadas en AUD-COMP y las alertas.
 
----
+Además están el **Informe de IVA** (hoja y PDF), la **Vista previa** de hojas y la consulta del listado de
+**Autorretenedores**.
 
-## Instalación y Configuración
+Al abrir un libro, las hojas se reconocen por puntaje (CONFIABLE / AMBIGUA / DÉBIL / AUSENTE). Solo se preseleccionan
+las confiables; las dudosas se marcan para que el usuario las elija.
 
-1. **Clonar el repositorio:**
-   ```bash
-   git clone https://github.com/FelipeSaCh/Conciliador-de-token.git
-   cd Conciliador-de-token
-   ```
+### Seguridad del libro
 
-2. **Crear y activar el entorno virtual (Recomendado):**
-   * En Windows (PowerShell/CMD):
-     ```powershell
-     python -m venv venv
-     venv\Scripts\activate
-     ```
-   * En macOS/Linux:
-     ```bash
-     python3 -m venv venv
-     source venv/bin/activate
-     ```
+- Volver a conciliar el mismo libro reemplaza las columnas inyectadas; nunca las duplica.
+- Todo guardado pasa por la librería: copia temporal, respaldo del original en `<BASE_DIR>\respaldos`, reemplazo
+  atómico, macros conservadas. Si Excel tiene el archivo abierto, se avisa y no se guarda nada.
 
-3. **Instalar dependencias:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+### Dónde viven los datos
 
-4. **Ejecutar la aplicación:**
-   ```bash
-   python main.py
-   ```
-   *Nota: No es necesario configurar rutas en el código. Toda la configuración del archivo, hojas y filtros se realiza directamente a través de la interfaz gráfica.*
+| Modo | Datos compartidos | Registro |
+|---|---|---|
+| Instalado | Carpeta de red `CARPETA_SERVIDOR` (`\\SRV-CONTAB\...\Documentos_auditor`), con copia local en `%USERPROFILE%\ConciliadorDIAN` | `ConciliadorDIAN\logs\conciliador.log` |
+| Portable | Solo `datos\` junto al ejecutable; no usa servidor y pide contraseña | `datos\logs\conciliador.log` |
 
----
+Se lee del servidor, luego de la copia local y, si no hay ninguna, de los valores de fábrica que trae la librería. Al
+guardar se escribe en los dos lugares, con un bloqueo para que dos usuarios no guarden a la vez. Si el servidor no
+responde, la conciliación usa la copia local del listado de autorretenedores y lo dice en la consola.
 
-## Guía de Uso de la Interfaz Gráfica
+El modo portable se activa en el ejecutable compilado sin desinstalador al lado, o si existe `datos\portable.txt`.
 
-La aplicación cuenta con una interfaz organizada en pestañas para facilitar el proceso de conciliación:
+## Desarrollo
 
-### 1. Cargar Archivo
-* Haz clic en **Examinar...** en la parte superior derecha y selecciona tu archivo de Excel (`.xlsx` o `.xlsm`).
-* Una vez cargado, se leerán automáticamente las pestañas del archivo.
+Requiere Python 3.11 o superior. Con los dos repositorios lado a lado:
 
-### 2. Configuración
-* **Asignación de Estructura de Hojas**: Asocia las hojas requeridas del proceso con la pestaña correspondiente del archivo importado mediante los menús desplegables. Las pestañas opcionales se pueden vaciar usando el botón **✖**.
-* **Configuración de Columnas de AUD-COMP**: Asocia las columnas numéricas de la hoja `AUD-COMP` con las categorías **IVA**, **BASE** y **BASE 2** utilizando los interruptores (chips) de color. Existe exclusión mutua automática entre las columnas marcadas como IVA y BASE. Permite asignación masiva de "Todo" o "Ninguno" por categoría.
+```text
+Conciliacion/
+├── Conciliador de token/   ← este repositorio
+└── motor-auditor/          ← la librería
+```
 
-### 3. Vista Previa
-* Puedes previsualizar el contenido de cualquiera de las hojas cargadas en el archivo de Excel usando la pestaña **Vista Previa** antes de ejecutar el proceso.
+```powershell
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt                 # instala la librería desde GitHub, en la versión fijada
+pip install -e ..\motor-auditor[pdf,rapido]     # opcional: usar la copia local de la librería para desarrollarla
+python main.py                                  # abrir la app
+python run_tests.py                             # pruebas de la app
+```
 
-### 4. Ejecución y Logs
-* Ve a la pestaña **Ejecución y Logs** y haz clic en **Iniciar Conciliación**.
-* La consola integrada mostrará en tiempo real los mensajes de diagnóstico y el avance del proceso.
-* Podrás verificar el estado a través de la barra de progreso e indicador visual de estado.
-* Si deseas revisar el historial completo de mensajes, puedes hacer clic en **Abrir Carpeta de Logs**.
+`requirements.txt` fija la versión de la librería por etiqueta (`motor_auditor.git@vX.Y.Z`). Los cambios de reglas de
+negocio (alertas, emparejamiento, escritura, reconocimiento de hojas, datos de fábrica) se hacen en la librería: se
+publica una etiqueta nueva y se actualiza esa línea.
 
----
+## Publicar una versión
 
-## Funcionamiento del Proceso
-
-El script realiza la carga, limpieza, cruce y formato del archivo de Excel importado.
-
-### Hojas de Entrada Esperadas
-El libro de Excel de entrada debe contener las siguientes hojas (cuyos nombres se pueden mapear de forma interactiva en la pestaña de configuración):
-
-1. **`Token`** (Principal): Información fiscal de facturas recibidas de la DIAN. Requiere columnas como `NIT Emisor`, `NIT Receptor`, `Prefijo`, `Folio`, `Total`, `IVA`. Se omiten automáticamente los registros cuyo tipo de documento contenga "application response" o su grupo contenga "emitido".
-2. **`contabilidad`** (Opcional): Registros contables internos. Requiere columnas como `NIT`, `TIPO-DETALLE`, `TIPO`. Si no se especifica, se asume vacía y se continúa la conciliación con los demás datos.
-3. **`TERCEROS`** (Opcional): Maestro de terceros creados en el sistema. Requiere columna `NIT`. Si no se especifica, se asume vacía.
-4. **`AUD-COMP`**: Auxiliar contable para comprobación de auditoría (contiene cuentas de IVA y base de compras).
-5. **`AUTORRETENEDORES`** (Opcional): Lista de NITs catalogados como autorretenedores, con columnas `NIT` y `COMENTARIO` (o variantes similares).
-
-### Hojas de Salida Generadas
-El motor escribe y modifica directamente el archivo de Excel original, agregando/reemplazando las siguientes hojas y datos:
-
-* **`DIAN VS CONT` (Visible)**: Reporte principal de conciliación. Contiene una tabla con estilo estructurado y autoajuste de columnas donde se comparan los documentos de la DIAN con los registros contables. Las filas sin correspondencia se resaltan en color **rojo suave**. Concilia las columnas de `BASE`, `BASE_2` e `IVA`.
-* **Hoja `AUD-COMP` (Modificada con Inyección)**: Se insertan dos nuevas columnas llamadas `BASE` e `IVA` directamente en la pestaña original de `AUD-COMP`, inmediatamente a la derecha de la columna `Tercero`. Los valores se calculan automáticamente y se les aplica formato de moneda preservando el formato original del documento.
-* **Hoja Principal (Modificada)**: Se añaden las columnas `CONCEPTO` y `TERCERO` a cada registro. Los gastos catalogados con tipo `PERSONALES` se resaltan en **rojo suave**.
-* **Hojas Intermedias (Ocultas automáticamente)**:
-  * `Resultados`: Hoja de procesamiento intermedio para cruces.
-  * `auditoria`: Registros filtrados excluyendo los de tipo personal.
-
----
+1. Subir la versión en `version.py`.
+2. `build.bat`: compila con Nuitka (`dist\main.dist\Auditor.exe`) y genera el instalador
+   (`instaladores\Auditor_Setup_<ver>.exe`, Inno Setup) y/o el portable (`Auditor_Portable_<ver>.zip`).
+3. `publicar.bat`: copia el instalador al servidor y escribe `version.json`. Los equipos con la app instalada ven la
+   actualización al abrirla (`actualizador.py`).
 
 ## Licencia
 
-Este proyecto es de uso privado e interno. Todos los derechos reservados.
+Uso privado e interno. Todos los derechos reservados.

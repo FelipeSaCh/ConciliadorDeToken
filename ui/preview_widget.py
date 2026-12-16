@@ -58,7 +58,7 @@ class VistaPreviaExcel(ttk.Frame):
         df = self._cache.get(hoja)
         if df is None:
             try:
-                df = pd.read_excel(self._file_path, sheet_name=hoja, nrows=PREVIEW_MAX_ROWS, header=None)
+                df = pd.read_excel(self._file_path, sheet_name=hoja, nrows=PREVIEW_MAX_ROWS, header=None, engine="openpyxl")
                 df = self._cache.setdefault(hoja, df.iloc[:, :PREVIEW_MAX_COLS])
             except Exception as e:
                 logger.error(f"No se pudo leer la hoja '{hoja}' para vista previa: {e}")

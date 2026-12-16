@@ -22,6 +22,8 @@ echo Compilando version %VERSION%...
   --assume-yes-for-downloads ^
   --enable-plugin=tk-inter ^
   --include-package=ui.pages ^
+  --include-package=motor_auditor ^
+  --include-package-data=motor_auditor ^
   --include-package-data=reportlab ^
   --nofollow-import-to=PyInstaller,wx,pytest,pymupdf,fitz ^
   --windows-console-mode=disable ^

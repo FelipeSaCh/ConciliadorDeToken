@@ -1,3 +1,6 @@
+# Motor de conciliación (repositorio aparte). En desarrollo, con los dos repos lado a lado:
+#   pip install -e ..\motor-auditor[pdf,rapido]
+motor-auditor[pdf,rapido] @ git+https://github.com/FelipeSaCh/motor_auditor.git@v0.1.0
 charset-normalizer==3.5.1
 et_xmlfile==2.0.0
 numpy==2.5.2
