@@ -172,6 +172,16 @@ def boton_primario(parent, text, command):
     return btn
 
 
+def boton_contorno(parent, text, command):
+    btn = tk.Button(parent, text=text, command=command, font=(fuente(), 10), bg=PALETTE["surface"], fg=PALETTE["text"],
+                    activebackground=PALETTE["surface_alt"], activeforeground=PALETTE["text"], relief="flat", bd=0,
+                    highlightthickness=1, highlightbackground=PALETTE["border_strong"],
+                    highlightcolor=PALETTE["primary"], padx=14, pady=7, cursor="hand2")
+    btn.bind("<Enter>", lambda e: btn.configure(bg=PALETTE["surface_alt"], highlightbackground=PALETTE["text_muted"]))
+    btn.bind("<Leave>", lambda e: btn.configure(bg=PALETTE["surface"], highlightbackground=PALETTE["border_strong"]))
+    return btn
+
+
 def boton_secundario(parent, text, command, **kwargs):
     return ttk.Button(parent, text=text, style="Secondary.TButton", command=command, cursor="hand2", **kwargs)
 
@@ -202,11 +212,46 @@ def chip_info(parent, titulo, texto, bg=None):
     return chip
 
 
-def chip_toggle(parent, color, var):
-    chip = tk.Label(parent, text=" ", width=3, bg=PALETTE["border"], relief="flat", cursor="hand2", font=(fuente(), 8))
+ABREV_CATEGORIAS = {"iva": "IVA", "base": "BASE", "base2": "B2", "autorretenedor": "RET", "reteiva": "RIVA"}
+ENCABEZADO_CATEGORIAS = {"iva": "IVA", "base": "Base", "base2": "Base 2", "autorretenedor": "Retef.",
+                         "reteiva": "ReteIVA"}
+ANCHO_CHIP = 7
+
+
+def texto_contraste(color):
+    r, g, b = (int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    return "#1F2937" if 0.299 * r + 0.587 * g + 0.114 * b > 160 else "#FFFFFF"
+
+
+class Tooltip:
+    def __init__(self, widget, texto):
+        self.widget, self.texto, self._ventana = widget, texto, None
+        widget.bind("<Enter>", self._mostrar, add="+")
+        widget.bind("<Leave>", self._ocultar, add="+")
+
+    def _mostrar(self, _e=None):
+        if self._ventana or self.widget.winfo_reqwidth() <= self.widget.winfo_width():
+            return
+        self._ventana = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.wm_geometry(f"+{self.widget.winfo_rootx()}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 2}")
+        tk.Label(tw, text=self.texto, bg=PALETTE["text"], fg=PALETTE["surface"], font=(fuente(), 9),
+                 padx=8, pady=4).pack()
+
+    def _ocultar(self, _e=None):
+        if self._ventana:
+            self._ventana.destroy()
+            self._ventana = None
+
+
+def chip_toggle(parent, color, var, texto=" "):
+    chip = tk.Label(parent, text=texto, width=ANCHO_CHIP, bg=PALETTE["border"], relief="flat", cursor="hand2",
+                    font=(fuente(), 8, "bold"))
 
     def refrescar(*_):
-        chip.configure(bg=color if var.get() else PALETTE["border"])
+        activo = var.get()
+        chip.configure(bg=color if activo else PALETTE["border"],
+                       fg=texto_contraste(color) if activo else "#9CA3AF")
 
     chip.bind("<Button-1>", lambda _e: var.set(not var.get()))
     var.trace_add("write", refrescar)
@@ -244,12 +289,17 @@ class SerialesChecklist(ttk.Frame):
         self.busqueda.trace_add("write", lambda *_: self._filtrar())
         ttk.Entry(fila_busqueda, textvariable=self.busqueda).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        barra = ttk.Frame(self, style="Card.TFrame")
-        barra.pack(fill=tk.X, pady=(0, 6))
-        leyenda_categorias(barra)
-
         self.lista = ScrollableChecklist(self, height=height)
-        self.lista.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
+        cabecera = tk.Frame(self, bg=PALETTE["surface"], padx=10)
+        cabecera.pack(fill=tk.X, padx=(0, self.lista.scrollbar.winfo_reqwidth()), pady=(4, 0))
+        cabecera.columnconfigure(0, weight=1, minsize=1)
+        tk.Label(cabecera, text="Cuenta", bg=PALETTE["surface"], fg=PALETTE["text_muted"], font=(fuente(), 8, "bold"),
+                 anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 16))
+        for i, (cat, color) in enumerate(CATEGORY_COLORS.items(), start=1):
+            tk.Label(cabecera, text=ENCABEZADO_CATEGORIAS.get(cat, cat), width=ANCHO_CHIP, bg=PALETTE["surface"],
+                     fg=PALETTE["text_muted"], font=(fuente(), 8, "bold")).grid(row=0, column=i, padx=(6, 0))
+        tk.Frame(self, bg=PALETTE["border"], height=1).pack(fill=tk.X, pady=(4, 0))
+        self.lista.pack(fill=tk.BOTH, expand=True)
         self.poblar([])
 
     def poblar(self, columnas):
@@ -264,14 +314,16 @@ class SerialesChecklist(ttk.Frame):
             fila = tk.Frame(self.lista.inner, bg=PALETTE["surface"])
             contenido = tk.Frame(fila, bg=PALETTE["surface"], padx=10, pady=7)
             contenido.pack(fill=tk.X)
+            contenido.columnconfigure(0, weight=1, minsize=1)
             lbl = tk.Label(contenido, text=etiqueta_serial(col), bg=PALETTE["surface"], fg=PALETTE["text"],
-                           font=(fuente(), 10), anchor="w", width=55)
-            lbl.pack(side=tk.LEFT, padx=(0, 24))
+                           font=(fuente(), 10), anchor="w", width=1)
+            lbl.grid(row=0, column=0, sticky="ew", padx=(0, 16))
+            Tooltip(lbl, etiqueta_serial(col))
 
             vars_col = {}
-            for cat, color in CATEGORY_COLORS.items():
+            for i, (cat, color) in enumerate(CATEGORY_COLORS.items(), start=1):
                 var = tk.BooleanVar(value=categoria_inicial(col, cat))
-                chip_toggle(contenido, color, var).pack(side=tk.LEFT, padx=(6, 0))
+                chip_toggle(contenido, color, var, ABREV_CATEGORIAS.get(cat, " ")).grid(row=0, column=i, padx=(6, 0))
                 vars_col[cat] = var
             self._hacer_excluyentes(vars_col)
             self.vars[col] = vars_col
