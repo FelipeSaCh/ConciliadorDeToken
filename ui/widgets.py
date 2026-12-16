@@ -246,7 +246,7 @@ class Tooltip:
 
 def chip_toggle(parent, color, var, texto=" "):
     chip = tk.Label(parent, text=texto, width=ANCHO_CHIP, bg=PALETTE["border"], relief="flat", cursor="hand2",
-                    font=(fuente(), 8, "bold"))
+                    font=(fuente(), 8, "bold"), pady=3)
 
     def refrescar(*_):
         activo = var.get()
@@ -287,6 +287,14 @@ class SerialesChecklist(ttk.Frame):
         ttk.Label(fila_busqueda, text="Buscar cuenta", style="FieldLabelOptional.TLabel").pack(side=tk.LEFT, padx=(0, 12))
         self.busqueda = tk.StringVar()
         self.busqueda.trace_add("write", lambda *_: self._filtrar())
+        self.solo_marcados = tk.BooleanVar(value=False)
+        self.solo_marcados.trace_add("write", lambda *_: self._filtrar())
+        ttk.Checkbutton(fila_busqueda, text="Solo marcados", variable=self.solo_marcados,
+                        style="Card.TCheckbutton", cursor="hand2").pack(side=tk.RIGHT, padx=(12, 0))
+        limpiar = tk.Button(fila_busqueda, text="✕", command=lambda: self.busqueda.set(""), bg=PALETTE["surface"],
+                            fg=PALETTE["text_muted"], activebackground=PALETTE["surface_alt"], font=(fuente(), 10),
+                            relief="flat", bd=0, highlightthickness=0, width=2, pady=2, cursor="hand2")
+        limpiar.pack(side=tk.RIGHT, padx=(4, 0))
         ttk.Entry(fila_busqueda, textvariable=self.busqueda).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
         self.lista = ScrollableChecklist(self, height=height)
@@ -295,9 +303,14 @@ class SerialesChecklist(ttk.Frame):
         cabecera.columnconfigure(0, weight=1, minsize=1)
         tk.Label(cabecera, text="Cuenta", bg=PALETTE["surface"], fg=PALETTE["text_muted"], font=(fuente(), 8, "bold"),
                  anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 16))
-        for i, (cat, color) in enumerate(CATEGORY_COLORS.items(), start=1):
+        self._contadores = {}
+        for i, cat in enumerate(CATEGORY_COLORS, start=1):
             tk.Label(cabecera, text=ENCABEZADO_CATEGORIAS.get(cat, cat), width=ANCHO_CHIP, bg=PALETTE["surface"],
                      fg=PALETTE["text_muted"], font=(fuente(), 8, "bold")).grid(row=0, column=i, padx=(6, 0))
+            self._contadores[cat] = tk.Label(cabecera, text="0", width=ANCHO_CHIP, bg=PALETTE["surface"],
+                                             fg=PALETTE["text_muted"], font=(fuente(), 8))
+            self._contadores[cat].grid(row=1, column=i, padx=(6, 0))
+        self._conteo_pendiente = None
         tk.Frame(self, bg=PALETTE["border"], height=1).pack(fill=tk.X, pady=(4, 0))
         self.lista.pack(fill=tk.BOTH, expand=True)
         self.poblar([])
@@ -305,6 +318,7 @@ class SerialesChecklist(ttk.Frame):
     def poblar(self, columnas):
         self.lista.limpiar()
         self.vars, self._filas, self._columnas = {}, {}, list(columnas)
+        self._contar()
         if not columnas:
             self.lista.mensaje(self.texto_vacio)
             self.lista.actualizar_scrollregion()
@@ -323,16 +337,30 @@ class SerialesChecklist(ttk.Frame):
             vars_col = {}
             for i, (cat, color) in enumerate(CATEGORY_COLORS.items(), start=1):
                 var = tk.BooleanVar(value=categoria_inicial(col, cat))
+                var.trace_add("write", lambda *_: self._programar_conteo())
                 chip_toggle(contenido, color, var, ABREV_CATEGORIAS.get(cat, " ")).grid(row=0, column=i, padx=(6, 0))
                 vars_col[cat] = var
             self._hacer_excluyentes(vars_col)
             self.vars[col] = vars_col
             self._filas[col] = (fila, contenido, lbl)
 
-        if self.busqueda.get():
+        self._contar()
+        if self.busqueda.get() or self.solo_marcados.get():
+            self.solo_marcados.set(False)
             self.busqueda.set("")
         else:
             self._filtrar()
+
+    def _programar_conteo(self):
+        if self._conteo_pendiente is None:
+            self._conteo_pendiente = self.after_idle(self._contar)
+
+    def _contar(self):
+        self._conteo_pendiente = None
+        for cat, lbl in self._contadores.items():
+            n = sum(v[cat].get() for v in self.vars.values())
+            lbl.configure(text=str(n), fg=PALETTE["text"] if n else PALETTE["text_muted"],
+                          font=(fuente(), 8, "bold" if n else "normal"))
 
     @staticmethod
     def _hacer_excluyentes(vars_col):
@@ -347,6 +375,7 @@ class SerialesChecklist(ttk.Frame):
 
     def _filtrar(self):
         termino = self.busqueda.get().strip().lower()
+        solo_marcados = self.solo_marcados.get()
         for fila, _, _ in self._filas.values():
             fila.pack_forget()
         visibles = 0
@@ -354,7 +383,8 @@ class SerialesChecklist(ttk.Frame):
             if col not in self._filas:
                 continue
             fila, contenido, lbl = self._filas[col]
-            if termino in str(lbl.cget("text")).lower():
+            marcado = any(v.get() for v in self.vars[col].values())
+            if termino in str(lbl.cget("text")).lower() and (marcado or not solo_marcados):
                 fondo = PALETTE["surface"] if visibles % 2 == 0 else PALETTE["surface_alt"]
                 for w in (fila, contenido, lbl):
                     w.configure(bg=fondo)

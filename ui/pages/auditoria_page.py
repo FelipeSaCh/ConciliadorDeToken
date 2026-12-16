@@ -89,12 +89,15 @@ class AuditoriaPage(Pagina):
         self.combos, self.indicadores = {}, {}
         for i, clave in enumerate(SHEET_ORDER):
             opcional = clave in OPTIONAL_SHEETS
-            self._etiqueta_campo(grid, SHEET_LABELS[clave] + ("" if opcional else "  *"), opcional).grid(
+            etiqueta = SHEET_LABELS[clave]
+            if opcional and "(opcional)" not in etiqueta:
+                etiqueta += " (opcional)"
+            self._etiqueta_campo(grid, etiqueta if opcional else etiqueta + "  *").grid(
                 row=2 * i, column=0, sticky="w", pady=6, padx=(0, 16))
             combo = ttk.Combobox(grid, textvariable=self.app.sheet_vars[clave], width=20, state="readonly", cursor="hand2")
             combo.grid(row=2 * i, column=1, sticky="ew", pady=6)
             self.combos[clave] = combo
-            detalle = ttk.Label(grid, style="SubheaderCard.TLabel", wraplength=240, justify="left")
+            detalle = ttk.Label(grid, style="SubheaderCard.TLabel", wraplength=260, justify="left")
             detalle.grid(row=2 * i + 1, column=1, columnspan=3, sticky="w", pady=(0, 6))
             self.indicadores[clave] = IndicadorHoja(grid, detalle)
             self.indicadores[clave].grid(row=2 * i, column=3, sticky="w", padx=(10, 0))
@@ -102,7 +105,7 @@ class AuditoriaPage(Pagina):
             if clave in ("aud_comp", "Aud_dc"):
                 combo.bind("<<ComboboxSelected>>", lambda _e, k=clave: self.refrescar_seriales(k), add="+")
             if opcional:
-                self._boton_limpiar(grid, clave).grid(row=2 * i, column=2, padx=(8, 0))
+                self._boton_limpiar(grid, clave, combo).grid(row=2 * i, column=2, padx=(6, 0))
 
         fila = 2 * len(SHEET_ORDER)
         ttk.Separator(grid).grid(row=fila, column=0, columnspan=4, sticky="ew", pady=6)
@@ -110,6 +113,18 @@ class AuditoriaPage(Pagina):
         self.filtro_grupo = tk.StringVar(value="")
         ttk.Combobox(grid, textvariable=self.filtro_grupo, values=FILTROS_GRUPO, state="readonly",
                      width=20, cursor="hand2").grid(row=fila + 1, column=1, sticky="ew", pady=6)
+        detalle = ttk.Label(grid, style="SubheaderCard.TLabel", wraplength=260, justify="left")
+        detalle.grid(row=fila + 2, column=1, columnspan=3, sticky="w", pady=(0, 6))
+        aviso = IndicadorHoja(grid, detalle)
+        aviso.grid(row=fila + 1, column=3, sticky="w", padx=(10, 0))
+
+        def _validar_grupo(*_):
+            if self.filtro_grupo.get():
+                aviso.configure(text="✓", foreground=PALETTE["success"])
+            else:
+                aviso.configure(text="⚠ Elige qué documentos procesar.", foreground=PALETTE["warning"])
+        self.filtro_grupo.trace_add("write", _validar_grupo)
+        _validar_grupo()
         grid.columnconfigure(1, weight=1)
 
     @staticmethod
@@ -117,10 +132,13 @@ class AuditoriaPage(Pagina):
         return ttk.Label(parent, text=texto, wraplength=210, justify="left",
                          style="FieldLabelOptional.TLabel" if opcional else "FieldLabel.TLabel")
 
-    def _boton_limpiar(self, parent, clave):
-        btn = tk.Button(parent, text="✕", command=lambda: self.app.sheet_vars[clave].set(""),
-                        bg=PALETTE["surface"], fg=PALETTE["text_muted"], activebackground=PALETTE["surface"],
-                        font=(fuente(), 9), relief="flat", bd=0, highlightthickness=0, cursor="hand2")
+    def _boton_limpiar(self, parent, clave, combo):
+        def limpiar():
+            self.app.sheet_vars[clave].set("")
+            combo.event_generate("<<ComboboxSelected>>")
+        btn = tk.Button(parent, text="✕", command=limpiar, width=2, pady=3,
+                        bg=PALETTE["surface"], fg=PALETTE["text_muted"], activebackground=PALETTE["surface_alt"],
+                        font=(fuente(), 10), relief="flat", bd=0, highlightthickness=0, cursor="hand2")
         btn.bind("<Enter>", lambda e: btn.configure(fg=PALETTE["danger"]))
         btn.bind("<Leave>", lambda e: btn.configure(fg=PALETTE["text_muted"]))
         return btn
