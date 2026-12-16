@@ -83,6 +83,7 @@ class TokenPage(Pagina):
         self._set_ocupada(False)
         self.lbl_estado.configure(text=f"Filas: {resumen['filas_procesadas']} | Personales: {resumen['filas_personales']}")
         self.app.recargar_vista_previa()
+        self.app.marcar_paso("token")
         messagebox.showinfo("Token formateado", "Token formateado correctamente.")
 
     def _on_error(self, mensaje, es_sistema):

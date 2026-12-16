@@ -16,7 +16,7 @@ from ui.pages.movimientos_page import MovimientosPage
 from ui.pages.preview_page import PreviewPage
 from ui.pages.token_page import TokenPage
 from ui.theme import PALETTE, aplicar_icono, configurar_estilos, fuente, fuente_titulo
-from ui.widgets import PaginaDesplazable, boton_secundario
+from ui.widgets import PaginaDesplazable, boton_contorno
 from ui.worker import EjecutorSegundoPlano
 
 URL_GUIA_AUDITOR = "https://drive.google.com/file/d/1v3588agUQlwzUIutPHNuvzRCChFl1pRb/view?usp=sharing"  # TODO: enlace a la Guía del auditor
@@ -61,6 +61,8 @@ class ConciliadorApp(tk.Tk):
         self.paginas = {}
         self.marcos = {}
         self.nav_buttons = {}
+        self.nav_textos = {}
+        self.pasos_hechos = set()
         self.current_page = None
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         if not PORTABLE:
@@ -130,6 +132,7 @@ class ConciliadorApp(tk.Tk):
         btn.bind("<Enter>", lambda e: self._estilo_nav(page_id, "hover") if self.current_page != page_id else None)
         btn.bind("<Leave>", lambda e: self._estilo_nav(page_id, "normal") if self.current_page != page_id else None)
         self.nav_buttons[page_id] = (btn, indicador)
+        self.nav_textos[page_id] = texto
 
     def _estilo_nav(self, page_id, estado):
         btn, indicador = self.nav_buttons[page_id]
@@ -138,6 +141,18 @@ class ConciliadorApp(tk.Tk):
         btn.configure(bg=bg, fg=PALETTE["sidebar_accent"] if activo else PALETTE["sidebar_fg"],
                       font=fuente_titulo(10) if activo else (fuente(), 10))
         indicador.configure(bg=PALETTE["sidebar_accent"] if activo else PALETTE["sidebar_bg"])
+
+    def marcar_paso(self, page_id, hecho=True):
+        """Muestra ✓ en el paso del menú lateral cuando se completó en el archivo actual."""
+        if (page_id in self.pasos_hechos) == hecho:
+            return
+        (self.pasos_hechos.add if hecho else self.pasos_hechos.discard)(page_id)
+        self.nav_buttons[page_id][0].configure(text=self.nav_textos[page_id] + ("   ✓" if hecho else ""))
+
+    def _reiniciar_pasos(self):
+        for page_id in list(self.pasos_hechos):
+            if page_id != "config":
+                self.marcar_paso(page_id, False)
 
     def show_page(self, page_id):
         if self.current_page:
@@ -154,8 +169,12 @@ class ConciliadorApp(tk.Tk):
         fila = ttk.Frame(tarjeta, style="Card.TFrame", padding=(20, 12))
         fila.pack(fill=tk.BOTH)
         # Botones primero (a la derecha): en ventanas angostas se encoge el campo, no se ocultan los botones
-        boton_secundario(fila, "Liberar", self._on_liberar_archivo).pack(side=tk.RIGHT, padx=(8, 0))
-        boton_secundario(fila, "Seleccionar…", self._on_abrir_archivo).pack(side=tk.RIGHT)
+        self.btn_liberar = boton_contorno(fila, "Liberar", self._on_liberar_archivo, PALETTE["danger"])
+        self.btn_liberar.pack(side=tk.RIGHT, padx=(8, 0))
+        boton_contorno(fila, "Seleccionar…", self._on_abrir_archivo).pack(side=tk.RIGHT)
+        self.file_path.trace_add("write", lambda *_: self.btn_liberar.configure(
+            state="normal" if self.file_path.get() else "disabled"))
+        self.btn_liberar.configure(state="disabled")
         ttk.Label(fila, text="Archivo de trabajo", style="FieldLabelOptional.TLabel").pack(side=tk.LEFT, padx=(0, 12))
         ttk.Entry(fila, textvariable=self.file_path, state="readonly", font=(fuente(), 10), width=8).pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 12))
@@ -229,6 +248,7 @@ class ConciliadorApp(tk.Tk):
         except Exception as e:
             logger.warning(f"No se pudieron reconocer las hojas de {ruta}: {e}")
             self.reconocimiento = None
+        self._reiniciar_pasos()
         self.file_path.set(ruta)
         self.hojas_disponibles = hojas
         for pagina in self.paginas.values():
@@ -239,6 +259,7 @@ class ConciliadorApp(tk.Tk):
         if self.ocupada():
             messagebox.showwarning("Proceso en curso", "Espera a que finalice el proceso actual antes de liberar el archivo.")
             return
+        self._reiniciar_pasos()
         self.file_path.set("")
         self.hojas_disponibles = []
         self.reconocimiento = None

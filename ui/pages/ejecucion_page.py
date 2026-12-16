@@ -126,6 +126,7 @@ class EjecucionPage(Pagina):
             f"Sin pareja: {resultado.filas_sin_pareja}"
         )
         self.df_acta = resultado.conciliacion.df_completo
+        self.app.marcar_paso("exec")
         messagebox.showinfo("Completado", "La conciliación finalizó con éxito.")
 
     def _on_error(self, mensaje, es_sistema):

@@ -13,7 +13,7 @@ from motor_auditor.excel.io_excel import cargar_hoja_encabezado_variable
 from ui.pages.base import Pagina, aplicar_reconocimiento, asignar_hojas
 from ui.theme import PALETTE, fuente
 from ui.widgets import (
-    SerialesChecklist, boton_contorno, card, chip_info, encabezado_card,
+    SerialesChecklist, boton_contorno, boton_primario, card, chip_info, encabezado_card, habilitar_boton,
 )
 
 FILTROS_GRUPO = ["Solo Recibidos", "Solo Emitidos", "Ambos"]
@@ -53,7 +53,13 @@ class AuditoriaPage(Pagina):
     def construir(self):
         wrapper = ttk.Frame(self, style="TFrame")  # el desplazamiento lo da el contenedor de página (app)
         wrapper.pack(fill=tk.BOTH, expand=True)
-        self.encabezado(wrapper)
+        cabecera = ttk.Frame(wrapper, style="TFrame")
+        cabecera.pack(fill=tk.X)
+        textos = ttk.Frame(cabecera, style="TFrame")
+        textos.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.encabezado(textos)
+        self.btn_continuar = boton_primario(cabecera, "Continuar a Conciliar  →", lambda: self.app.show_page("exec"))
+        self.btn_continuar.pack(side=tk.RIGHT, anchor="n", pady=(4, 0))
 
         paneles = ttk.Frame(wrapper, style="TFrame")
         paneles.pack(fill=tk.BOTH, expand=True)
@@ -63,6 +69,12 @@ class AuditoriaPage(Pagina):
         col_der.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         self._construir_hojas(col_izq)
+        for clave in SHEET_ORDER:
+            if clave not in OPTIONAL_SHEETS:
+                self.app.sheet_vars[clave].trace_add("write", lambda *_: self._validar_configuracion())
+        self.filtro_grupo.trace_add("write", lambda *_: self._validar_configuracion())
+        self.app.file_path.trace_add("write", lambda *_: self._validar_configuracion())
+        self._validar_configuracion()
         self._construir_parametros(col_izq)
 
         self._card_dc = card(col_der, fill=tk.BOTH, expand=False, pady=(16, 0))
@@ -200,6 +212,13 @@ class AuditoriaPage(Pagina):
         ]
         checklist.poblar(ordenar_por_prefijos(columnas, JERARQUIA_SERIALES))
         self._ajustar_devoluciones()
+
+    def _validar_configuracion(self):
+        completa = bool(self.app.file_path.get() and self.filtro_grupo.get()) and all(
+            self.app.sheet_vars[c].get().strip() for c in SHEET_ORDER if c not in OPTIONAL_SHEETS)
+        habilitar_boton(self.btn_continuar, completa)
+        if hasattr(self.app, "marcar_paso") and self.app.nav_buttons:
+            self.app.marcar_paso("config", completa)
 
     def _ajustar_devoluciones(self):
         self._card_dc.master.pack_configure(expand=bool(self.seriales["Aud_dc"].vars))

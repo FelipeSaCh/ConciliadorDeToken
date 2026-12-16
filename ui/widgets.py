@@ -172,13 +172,21 @@ def boton_primario(parent, text, command):
     return btn
 
 
-def boton_contorno(parent, text, command):
+def boton_contorno(parent, text, command, color_hover=None):
+    hover = color_hover or PALETTE["text_muted"]
     btn = tk.Button(parent, text=text, command=command, font=(fuente(), 10), bg=PALETTE["surface"], fg=PALETTE["text"],
-                    activebackground=PALETTE["surface_alt"], activeforeground=PALETTE["text"], relief="flat", bd=0,
+                    activebackground=PALETTE["surface_alt"], activeforeground=color_hover or PALETTE["text"],
+                    disabledforeground=PALETTE["disabled"], relief="flat", bd=0,
                     highlightthickness=1, highlightbackground=PALETTE["border_strong"],
                     highlightcolor=PALETTE["primary"], padx=14, pady=7, cursor="hand2")
-    btn.bind("<Enter>", lambda e: btn.configure(bg=PALETTE["surface_alt"], highlightbackground=PALETTE["text_muted"]))
-    btn.bind("<Leave>", lambda e: btn.configure(bg=PALETTE["surface"], highlightbackground=PALETTE["border_strong"]))
+
+    def _entrar(_e):
+        if btn["state"] != "disabled":
+            btn.configure(bg=PALETTE["surface_alt"], highlightbackground=hover, fg=color_hover or PALETTE["text"])
+
+    btn.bind("<Enter>", _entrar)
+    btn.bind("<Leave>", lambda e: btn.configure(bg=PALETTE["surface"], highlightbackground=PALETTE["border_strong"],
+                                                fg=PALETTE["text"]))
     return btn
 
 

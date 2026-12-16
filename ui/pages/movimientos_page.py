@@ -157,6 +157,7 @@ class MovimientosPage(Pagina):
     def _on_exito(self, ruta):
         self._finalizar(True)
         self.lbl_estado.configure(text="Transformación exitosa.")
+        self.app.marcar_paso("pivote")
         messagebox.showinfo("Éxito", f"El archivo ha sido guardado en:\n{ruta}")
 
     def _on_error(self, mensaje, es_sistema):
